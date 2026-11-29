@@ -28,6 +28,10 @@ public interface ReadingStatusRepository extends JpaRepository<ReadingStatusEnti
     Page<ReadingStatusEntity> findPublicLibrary(@Param("userId") Long userId,
             @Param("statuses") List<ReadingStatusEnum> statuses, Pageable pageable);
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user", "book", "book.authors", "story", "story.author"})
+    @Query("SELECT DISTINCT r FROM ReadingStatusEntity r WHERE r.user.id = :userId ORDER BY r.id")
+    List<ReadingStatusEntity> findShelfByUserId(@Param("userId") Long userId);
+
     long countByUserIdAndStatusIn(Long userId, List<ReadingStatusEnum> statuses);
 
     Optional<ReadingStatusEntity> findByIdExternal(UUID idExternal);

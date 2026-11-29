@@ -5,6 +5,10 @@ import com.grupo3.BookVerse.features.books.domain.BookEntity;
 import com.grupo3.BookVerse.features.books.mapper.BookMapper;
 import com.grupo3.BookVerse.features.books.repository.BookRepository;
 import com.grupo3.BookVerse.features.chapters.domain.ChapterEntity;
+import com.grupo3.BookVerse.features.chapters.repository.ChapterRepository;
+import com.grupo3.BookVerse.features.library.PersonalShelfService;
+import com.grupo3.BookVerse.features.status.mappers.ReadingStatusMapper;
+import org.mapstruct.factory.Mappers;
 import com.grupo3.BookVerse.features.groups.groupMember.domain.*;
 import com.grupo3.BookVerse.features.groups.groupMember.repository.GroupMemberRepository;
 import com.grupo3.BookVerse.features.groups.readingGroups.domain.ReadingGroupEntity;
@@ -45,6 +49,7 @@ class ProfileExtrasRepositoryTest {
     @Autowired UserRepository users;
     @Autowired StoryRepository stories;
     @Autowired ReadingStatusRepository statuses;
+    @Autowired ChapterRepository chapters;
     @Autowired GroupMemberRepository members;
     @Autowired ProfileAppearanceRepository appearances;
     @Autowired FavoriteStoryRepository favorites;
@@ -61,6 +66,7 @@ class ProfileExtrasRepositoryTest {
         reader = UserEntity.builder().username("reader").email("reader@example.test").passwordHash("test-only").subscription(plan).build();
         other = UserEntity.builder().username("other").email("other@example.test").passwordHash("test-only").subscription(plan).build();
         em.persist(reader); em.persist(other);
+        authenticate(reader);
         works = new ArrayList<>();
         for (int i = 0; i < 8; i++) {
             var story = StoryEntity.builder().title("Story " + i).description("Description").author(reader).build();
@@ -113,6 +119,87 @@ class ProfileExtrasRepositoryTest {
         var activity = service.activity(reader.getIdExternal());
         assertEquals(2, activity.wantToRead()); assertEquals(2, activity.inProgress());
         assertEquals(1, activity.finished()); assertEquals(8, activity.createdStories()); assertEquals(1, activity.activeGroups());
+    }
+
+    @Test void personalShelfReturnsOnlyOwnSummariesAndPreservesProgressAndAccessRules() {
+        var book = BookEntity.builder().googleBookId("shelf-book").title("Libro").authors(new HashSet<>(Set.of("Autora"))).build();
+        em.persist(book);
+        var deletedBook = BookEntity.builder().googleBookId("deleted-book").title("No disponible").build();
+        em.persist(deletedBook); deletedBook.setDeleted(true);
+        var visible = works.get(0);
+        var restricted = works.get(1); restricted.setAuthor(other); restricted.setAccessType(com.grupo3.BookVerse.features.stories.domain.StoryAccessType.PREMIUM);
+        var removed = works.get(2); removed.setDeleted(true);
+        em.persist(ChapterEntity.builder().story(visible).chapterNumber(1).title("Publicado").content("Texto").published(true).build());
+        em.persist(ChapterEntity.builder().story(visible).chapterNumber(2).title("Borrador").content("Texto").published(false).build());
+        var reading = ReadingStatusEntity.builder().user(reader).book(book).status(ReadingStatusEnum.IN_PROGRESS).progressType(ProgressType.PERCENTAGE).progressValue(42).shelfPosition(3).build();
+        em.persist(reading);
+        em.persist(ReadingStatusEntity.builder().user(reader).book(deletedBook).status(ReadingStatusEnum.FINISHED).build());
+        em.persist(ReadingStatusEntity.builder().user(reader).story(visible).status(ReadingStatusEnum.RE_READING).progressType(ProgressType.CHAPTER).progressValue(1).build());
+        em.persist(ReadingStatusEntity.builder().user(reader).story(restricted).status(ReadingStatusEnum.WANT_TO_READ).build());
+        em.persist(ReadingStatusEntity.builder().user(reader).story(removed).status(ReadingStatusEnum.ABANDONED).build());
+        var otherBook = BookEntity.builder().googleBookId("other-book").title("Lectura privada ajena").build(); em.persist(otherBook);
+        em.persist(ReadingStatusEntity.builder().user(other).book(otherBook).status(ReadingStatusEnum.IN_PROGRESS).build());
+        em.flush(); em.clear();
+        authenticate(reader);
+        var shelfService = new PersonalShelfService(statuses, Mappers.getMapper(ReadingStatusMapper.class), chapters, users);
+        var shelf = shelfService.getShelf();
+        assertEquals(1, shelf.entries().size()); assertEquals("Libro", shelf.entries().getFirst().book().title());
+        assertEquals(Set.of("Autora"), shelf.entries().getFirst().book().authors());
+        assertEquals(42, shelf.entries().getFirst().reading().getProgressValue());
+        assertEquals(3, shelf.entries().getFirst().reading().getShelfPosition());
+        assertEquals(1, shelf.stories().size()); assertEquals(1, shelf.stories().getFirst().story().publishedChaptersCount());
+        assertEquals(ReadingStatusEnum.RE_READING, shelf.stories().getFirst().reading().getStatus());
+        assertEquals(2, shelf.unavailableCount()); // deleted book and story are both inaccessible
+        assertEquals(1, shelf.restrictedCount());
+        SecurityContextHolder.clearContext();
+        assertThrows(AccessDeniedException.class, shelfService::getShelf);
+    }
+
+    @Test void personalShelfAllowsPremiumForOwnerSubscriberAndModerator() {
+        var premiumStory = works.get(0);
+        premiumStory.setAccessType(com.grupo3.BookVerse.features.stories.domain.StoryAccessType.PREMIUM);
+        premiumStory.setAuthor(other);
+        em.persist(ReadingStatusEntity.builder().user(reader).story(premiumStory).status(ReadingStatusEnum.WANT_TO_READ).build());
+        var shelfService = new PersonalShelfService(statuses, Mappers.getMapper(ReadingStatusMapper.class), chapters, users);
+        authenticate(reader);
+        assertEquals(1, shelfService.getShelf().restrictedCount());
+        var premium = SubscriptionEntity.builder().type(SubscriptionType.PREMIUM).maxStoriesPublished(10).maxActiveStoriesReading(10).build();
+        em.persist(premium); reader.setSubscription(premium); em.flush();
+        assertEquals(1, shelfService.getShelf().stories().size());
+        reader.setSubscription(other.getSubscription());
+        var moderator = com.grupo3.BookVerse.features.roles.domain.RoleEntity.builder().name("ROLE_MODERATOR").build();
+        em.persist(moderator); reader.getRoles().add(moderator); em.flush();
+        assertEquals(1, shelfService.getShelf().stories().size());
+        reader.getRoles().clear(); premiumStory.setAuthor(reader); em.flush();
+        assertEquals(1, shelfService.getShelf().stories().size());
+    }
+
+    @Test void personalShelfHandlesEmptyLibrary() {
+        authenticate(reader);
+        var shelf = new PersonalShelfService(statuses, Mappers.getMapper(ReadingStatusMapper.class), chapters, users).getShelf();
+        assertTrue(shelf.entries().isEmpty()); assertTrue(shelf.stories().isEmpty());
+        assertEquals(0, shelf.restrictedCount()); assertEquals(0, shelf.unavailableCount());
+    }
+
+    @Test void personalShelfLoadsManyWorksWithBoundedDatabaseQueries() {
+        for (int i = 0; i < 8; i++) {
+            var book = BookEntity.builder().googleBookId("bulk-" + i).title("Book " + i)
+                    .authors(new HashSet<>(Set.of("Author " + i))).build();
+            em.persist(book);
+            em.persist(ReadingStatusEntity.builder().user(reader).book(book).status(ReadingStatusEnum.IN_PROGRESS).build());
+            em.persist(ReadingStatusEntity.builder().user(reader).story(works.get(i)).status(ReadingStatusEnum.WANT_TO_READ).build());
+        }
+        em.flush(); em.clear();
+        authenticate(reader);
+        var statistics = em.getEntityManagerFactory().unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+        var shelf = new PersonalShelfService(statuses, Mappers.getMapper(ReadingStatusMapper.class), chapters, users).getShelf();
+        assertEquals(8, shelf.entries().size());
+        assertEquals(8, shelf.stories().size());
+        assertTrue(statistics.getPrepareStatementCount() <= 5,
+                "La cantidad de consultas no debe crecer por cada obra: " + statistics.getPrepareStatementCount());
+        statistics.setStatisticsEnabled(false);
     }
 
     @Test void publicLibraryShowsOnlyVisibleWorksAndGroupsRereadingWithInProgress() {
@@ -242,6 +329,7 @@ class ProfileExtrasRepositoryTest {
             UserRepository.class,
             StoryRepository.class,
             ReadingStatusRepository.class,
+            ChapterRepository.class,
             GroupMemberRepository.class,
             BookRepository.class
     })

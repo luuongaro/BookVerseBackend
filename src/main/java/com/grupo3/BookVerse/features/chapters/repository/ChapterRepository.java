@@ -13,6 +13,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface ChapterRepository extends JpaRepository<ChapterEntity, Long> {
+    interface StoryChapterCount { Long getStoryId(); Long getChapterCount(); }
+    @Query("SELECT c.story.id AS storyId, COUNT(c) AS chapterCount FROM ChapterEntity c WHERE c.story.id IN :ids AND c.deleted = false AND c.published = true GROUP BY c.story.id")
+    List<StoryChapterCount> countPublishedByStoryIds(@Param("ids") List<Long> ids);
+
 
     long countByStoryId(Long storyId);
 
