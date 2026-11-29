@@ -2,6 +2,7 @@ package com.grupo3.BookVerse.features.chapters.service.impl;
 
 import com.grupo3.BookVerse.common.exception.ResourceNotFoundException;
 import com.grupo3.BookVerse.features.chapters.domain.ChapterEntity;
+import com.grupo3.BookVerse.features.chapternotifications.ChapterNotificationService;
 import com.grupo3.BookVerse.features.chapters.dto.ChapterCreateRequestDto;
 import com.grupo3.BookVerse.features.chapters.dto.ChapterResponseDto;
 import com.grupo3.BookVerse.features.chapters.dto.ChapterUpdateRequestDto;
@@ -31,6 +32,7 @@ public class ChapterServiceImpl implements ChapterService {
     private final ChapterRepository chapterRepository;
     private final ChapterMapper chapterMapper;
     private final StoryRepository storyRepository;
+    private final ChapterNotificationService chapterNotifications;
 
     @Override
     @Transactional
@@ -51,6 +53,7 @@ public class ChapterServiceImpl implements ChapterService {
         chapter.setChapterNumber(nextChapterNumber);
 
         ChapterEntity saved = chapterRepository.save(chapter);
+        if (saved.isPublished()) chapterNotifications.published(saved.getId(), story.getId());
         return chapterMapper.toResponseDto(saved);
     }
 
@@ -120,11 +123,13 @@ public class ChapterServiceImpl implements ChapterService {
         UserEntity authenticatedUser = getAuthenticatedUser();
         validateCanManageStory(existing.getStory(), authenticatedUser);
 
+        boolean wasPublished = existing.isPublished();
         existing.setTitle(dto.getTitle());
         existing.setContent(dto.getContent());
         existing.setPublished(dto.isPublished());
 
         ChapterEntity saved = chapterRepository.save(existing);
+        if (!wasPublished && saved.isPublished()) chapterNotifications.published(saved.getId(), saved.getStory().getId());
         return chapterMapper.toResponseDto(saved);
     }
 
