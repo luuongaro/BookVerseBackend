@@ -51,6 +51,26 @@ public class UserProfileExtrasService {
         );
     }
 
+    public Page<PublicLibraryItemDto> publicLibrary(UUID userId, String category, Pageable pageable) {
+        var user = activeUser(userId);
+        var statuses = switch (category) {
+            case "WANT_TO_READ" -> List.of(ReadingStatusEnum.WANT_TO_READ);
+            case "IN_PROGRESS" -> List.of(ReadingStatusEnum.IN_PROGRESS, ReadingStatusEnum.RE_READING);
+            case "FINISHED" -> List.of(ReadingStatusEnum.FINISHED);
+            default -> throw new IllegalArgumentException("Invalid library category");
+        };
+        return readingStatuses.findPublicLibrary(user.getId(), statuses, pageable).map(reading -> {
+            if (reading.getBook() != null) {
+                var book = reading.getBook();
+                return new PublicLibraryItemDto(book.getIdExternal(), "BOOK", book.getTitle(), null,
+                        book.getThumbnailUrl(), reading.getStatus());
+            }
+            var story = reading.getStory();
+            return new PublicLibraryItemDto(story.getIdExternal(), "STORY", story.getTitle(),
+                    story.getAuthor().getUsername(), null, reading.getStatus());
+        });
+    }
+
     public ProfileAppearanceDto appearance(UUID userId) {
         var user = activeUser(userId);
         return appearances.findById(user.getId()).map(value -> new ProfileAppearanceDto(value.getCoverIndex(), value.getAvatarIndex(), true))

@@ -115,6 +115,27 @@ class ProfileExtrasRepositoryTest {
         assertEquals(1, activity.finished()); assertEquals(8, activity.createdStories()); assertEquals(1, activity.activeGroups());
     }
 
+    @Test void publicLibraryShowsOnlyVisibleWorksAndGroupsRereadingWithInProgress() {
+        var book = BookEntity.builder().googleBookId("public-book").title("Public book").build(); em.persist(book);
+        em.persist(ReadingStatusEntity.builder().user(reader).book(book).status(ReadingStatusEnum.IN_PROGRESS).build());
+        for (int i = 0; i < 5; i++) {
+            var chapter = ChapterEntity.builder().story(works.get(i)).chapterNumber(1).title("Chapter")
+                    .content("Text").published(i != 2).build();
+            em.persist(chapter);
+            em.persist(ReadingStatusEntity.builder().user(reader).story(works.get(i))
+                    .status(i == 4 ? ReadingStatusEnum.ABANDONED : ReadingStatusEnum.RE_READING).build());
+        }
+        works.get(1).setHidden(true);
+        works.get(3).setModerationRemoved(true);
+        em.persist(ReadingStatusEntity.builder().user(other).story(works.get(0)).status(ReadingStatusEnum.IN_PROGRESS).build());
+        var page = service.publicLibrary(reader.getIdExternal(), "IN_PROGRESS", PageRequest.of(0, 24));
+        assertEquals(2, page.getTotalElements());
+        assertTrue(page.getContent().stream().anyMatch(item -> item.title().equals("Public book")));
+        assertTrue(page.getContent().stream().anyMatch(item -> item.title().equals("Story 0")));
+        assertTrue(service.publicLibrary(reader.getIdExternal(), "FINISHED", PageRequest.of(0, 24)).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> service.publicLibrary(reader.getIdExternal(), "ABANDONED", PageRequest.of(0, 24)));
+    }
+
     @Test void onlyVisibleStoriesWithANondeletedPublishedChapterAllowProfileTips() {
         assertNull(service.activity(reader.getIdExternal()).tipStoryId());
         for (int i = 0; i < 4; i++) {
