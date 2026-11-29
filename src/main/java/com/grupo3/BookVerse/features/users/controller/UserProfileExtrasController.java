@@ -26,6 +26,16 @@ public class UserProfileExtrasController {
     @GetMapping("/{id}/activity")
     public ProfileActivityDto activity(@PathVariable UUID id) { return service.activity(id); }
 
+    @GetMapping("/{id}/library")
+    public Page<PublicLibraryItemDto> library(@PathVariable UUID id,
+            @RequestParam(defaultValue = "FINISHED") String category,
+            @RequestParam(defaultValue = "0") int page) {
+        if (!List.of("WANT_TO_READ", "IN_PROGRESS", "FINISHED").contains(category)) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid library category");
+        }
+        return service.publicLibrary(id, category, PageRequest.of(Math.max(0, page), 24));
+    }
+
     @GetMapping("/{id}/appearance")
     public ProfileAppearanceDto appearance(@PathVariable UUID id) { return service.appearance(id); }
 

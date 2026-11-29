@@ -3,6 +3,9 @@ package com.grupo3.BookVerse.features.status.repository;
 import com.grupo3.BookVerse.features.status.domain.ReadingStatusEntity;
 import com.grupo3.BookVerse.features.status.domain.ReadingStatusEnum;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -11,6 +14,19 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface ReadingStatusRepository extends JpaRepository<ReadingStatusEntity, Long> {
+
+    @EntityGraph(attributePaths = {"book", "story", "story.author"})
+    @Query("""
+        SELECT rs FROM ReadingStatusEntity rs
+        LEFT JOIN rs.book b LEFT JOIN rs.story s
+        WHERE rs.user.id = :userId AND rs.status IN :statuses
+          AND ((b.id IS NOT NULL AND b.deleted = false)
+            OR (s.id IS NOT NULL AND s.deleted = false AND s.hidden = false AND s.moderationRemoved = false
+                AND EXISTS (SELECT c.id FROM ChapterEntity c WHERE c.story = s AND c.published = true AND c.deleted = false)))
+        ORDER BY rs.updatedAt DESC, rs.id DESC
+        """)
+    Page<ReadingStatusEntity> findPublicLibrary(@Param("userId") Long userId,
+            @Param("statuses") List<ReadingStatusEnum> statuses, Pageable pageable);
 
     long countByUserIdAndStatusIn(Long userId, List<ReadingStatusEnum> statuses);
 
