@@ -2,7 +2,9 @@ package com.grupo3.BookVerse.features.chapters.service.impl;
 
 import com.grupo3.BookVerse.common.exception.ResourceNotFoundException;
 import com.grupo3.BookVerse.features.chapters.domain.ChapterEntity;
+import com.grupo3.BookVerse.features.chapternotifications.ChapterNotificationService;
 import com.grupo3.BookVerse.features.chapters.dto.ChapterResponseDto;
+import com.grupo3.BookVerse.features.chapters.dto.ChapterCreateRequestDto;
 import com.grupo3.BookVerse.features.chapters.dto.ChapterUpdateRequestDto;
 import com.grupo3.BookVerse.features.chapters.mappers.ChapterMapper;
 import com.grupo3.BookVerse.features.chapters.repository.ChapterRepository;
@@ -41,6 +43,9 @@ class ChapterServiceImplTest {
     @Mock
     private StoryRepository storyRepository;
 
+    @Mock
+    private ChapterNotificationService chapterNotifications;
+
     @InjectMocks
     private ChapterServiceImpl chapterService;
 
@@ -49,6 +54,39 @@ class ChapterServiceImplTest {
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void publishingDraftNotifiesOnceAndEditingPublishedChapterDoesNot() {
+        var author = new UserEntity(); author.setId(1L);
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(author, null, List.of()));
+        var id = UUID.randomUUID();
+        var story = StoryEntity.builder().id(2L).author(author).build();
+        var chapter = ChapterEntity.builder().id(3L).story(story).published(false).build();
+        when(chapterRepository.findByIdExternalAndDeletedFalse(id)).thenReturn(Optional.of(chapter));
+        when(chapterRepository.save(chapter)).thenReturn(chapter);
+        var request = ChapterUpdateRequestDto.builder().title("Nuevo").content("Texto").published(true).build();
+        chapterService.updateChapter(id, request);
+        chapterService.updateChapter(id, request);
+        verify(chapterNotifications, times(1)).published(3L, 2L);
+    }
+
+    @Test
+    void creatingPublishedChapterNotifiesReadersButDraftDoesNot() {
+        var author = new UserEntity(); author.setId(1L);
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(author, null, List.of()));
+        var storyId = UUID.randomUUID();
+        var story = StoryEntity.builder().id(2L).author(author).build();
+        var dto = ChapterCreateRequestDto.builder().storyId(storyId).title("Capítulo").content("Texto").published(true).build();
+        var chapter = ChapterEntity.builder().id(3L).published(true).build();
+        when(storyRepository.findByIdExternalAndDeletedFalse(storyId)).thenReturn(Optional.of(story));
+        when(chapterMapper.toEntity(dto)).thenReturn(chapter);
+        when(chapterRepository.save(chapter)).thenReturn(chapter);
+        chapterService.createChapter(dto);
+        verify(chapterNotifications).published(3L, 2L);
+        chapter.setPublished(false);
+        chapterService.createChapter(dto);
+        verifyNoMoreInteractions(chapterNotifications);
     }
 
     // verifies that the service correctly retrieves all non-deleted chapters and maps them to dtos
@@ -215,6 +253,7 @@ class ChapterServiceImplTest {
 
         StoryEntity story = new StoryEntity();
         story.setDeleted(false);
+        story.setId(2L);
 
         UserEntity author = new UserEntity();
         author.setId(1L);
@@ -224,6 +263,7 @@ class ChapterServiceImplTest {
         ChapterEntity chapter =
                 ChapterEntity.builder()
                         .idExternal(id)
+                        .id(3L)
                         .title("Old Title")
                         .content("Old Content")
                         .story(story)
@@ -307,6 +347,7 @@ class ChapterServiceImplTest {
 
         StoryEntity story = new StoryEntity();
         story.setDeleted(false);
+        story.setId(2L);
 
         UserEntity author = new UserEntity();
         author.setId(1L);
