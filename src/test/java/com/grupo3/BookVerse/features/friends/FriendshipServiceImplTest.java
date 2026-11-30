@@ -2,6 +2,9 @@ package com.grupo3.BookVerse.features.friends;
 
 import com.grupo3.BookVerse.common.exception.BadRequestException;
 import com.grupo3.BookVerse.common.exception.DuplicateResourceException;
+import com.grupo3.BookVerse.features.friends.domain.FriendshipEntity;
+import com.grupo3.BookVerse.features.friends.repository.FriendshipRepository;
+import com.grupo3.BookVerse.features.friends.service.FriendshipServiceImpl;
 import com.grupo3.BookVerse.features.users.domain.UserEntity;
 import com.grupo3.BookVerse.features.users.domain.UserStatus;
 import com.grupo3.BookVerse.features.users.repository.UserRepository;
@@ -13,11 +16,11 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-class FriendshipServiceTest {
-    FriendshipRepository repo; UserRepository users; FriendshipService service; org.springframework.context.ApplicationEventPublisher events;
+class FriendshipServiceImplTest {
+    FriendshipRepository repo; UserRepository users; FriendshipServiceImpl service; org.springframework.context.ApplicationEventPublisher events;
     UserEntity sender, recipient, outsider; UUID requestId;
     @BeforeEach void setup() {
-        repo = mock(FriendshipRepository.class); users = mock(UserRepository.class); events = mock(org.springframework.context.ApplicationEventPublisher.class); service = new FriendshipService(repo, users, events);
+        repo = mock(FriendshipRepository.class); users = mock(UserRepository.class); events = mock(org.springframework.context.ApplicationEventPublisher.class); service = new FriendshipServiceImpl(repo, users, events);
         sender = UserEntity.builder().id(1L).idExternal(UUID.randomUUID()).username("sender").status(UserStatus.ACTIVE).build();
         recipient = UserEntity.builder().id(2L).idExternal(UUID.randomUUID()).username("recipient").status(UserStatus.ACTIVE).build();
         outsider = UserEntity.builder().id(3L).idExternal(UUID.randomUUID()).username("outsider").status(UserStatus.ACTIVE).build(); requestId = UUID.randomUUID();
@@ -25,7 +28,7 @@ class FriendshipServiceTest {
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
     void authenticate(UserEntity u) { SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(u, null, List.of())); }
-    Friendship pending() { var f = new Friendship(); f.setIdExternal(requestId); f.setUserLow(sender); f.setUserHigh(recipient); f.setRequester(sender); f.setStatus(Friendship.Status.PENDING); return f; }
+    FriendshipEntity pending() { var f = new FriendshipEntity(); f.setIdExternal(requestId); f.setUserLow(sender); f.setUserHigh(recipient); f.setRequester(sender); f.setStatus(FriendshipEntity.Status.PENDING); return f; }
     @Test void rejectsSelfAndDuplicate() {
         when(users.findByIdExternalAndStatus(sender.getIdExternal(), UserStatus.ACTIVE)).thenReturn(Optional.of(sender));
         assertThrows(BadRequestException.class, () -> service.request(sender.getIdExternal()));
@@ -39,7 +42,7 @@ class FriendshipServiceTest {
         var f = pending(); when(repo.findByExternalForUpdate(requestId)).thenReturn(Optional.of(f));
         assertThrows(AccessDeniedException.class, () -> service.respond(requestId, true));
         authenticate(outsider); assertThrows(AccessDeniedException.class, () -> service.respond(requestId, true));
-        authenticate(recipient); service.respond(requestId, true); assertEquals(Friendship.Status.ACCEPTED, f.getStatus());
+        authenticate(recipient); service.respond(requestId, true); assertEquals(FriendshipEntity.Status.ACCEPTED, f.getStatus());
         assertThrows(BadRequestException.class, () -> service.respond(requestId, true));
     }
     @Test void requestPublishesNoticeForRecipient() {

@@ -1,9 +1,9 @@
 package com.grupo3.BookVerse.features.stories.repository;
 
+import com.grupo3.BookVerse.features.friends.domain.FriendshipEntity;
 import com.grupo3.BookVerse.features.stories.domain.StoryEntity;
 import com.grupo3.BookVerse.features.chapters.domain.ChapterEntity;
 import com.grupo3.BookVerse.features.chapters.repository.ChapterRepository;
-import com.grupo3.BookVerse.features.friends.Friendship;
 import com.grupo3.BookVerse.features.subscriptions.domain.SubscriptionEntity;
 import com.grupo3.BookVerse.features.subscriptions.domain.SubscriptionType;
 import com.grupo3.BookVerse.features.users.domain.UserEntity;
@@ -43,12 +43,12 @@ class StoryExploreRepositoryTest {
                 .passwordHash("test-only").subscription(plan).build();
         em.persist(reader);
         em.persist(other);
-        var friendship = new Friendship();
+        var friendship = new FriendshipEntity();
         friendship.setIdExternal(java.util.UUID.randomUUID());
         friendship.setUserLow(reader);
         friendship.setUserHigh(other);
         friendship.setRequester(reader);
-        friendship.setStatus(Friendship.Status.PENDING);
+        friendship.setStatus(FriendshipEntity.Status.PENDING);
         friendship.setCreatedAt(java.time.LocalDateTime.now());
         friendship.setUpdatedAt(java.time.LocalDateTime.now());
         em.persist(friendship);
@@ -73,18 +73,18 @@ class StoryExploreRepositoryTest {
         assertTrue(first.getContent().stream().noneMatch(item -> item.isHidden() || item.isDeleted()));
         assertTrue(first.getContent().stream().noneMatch(item -> item.getTitle().matches("Story [0-4]")));
         assertFalse(last.getContent().getFirst().getIdExternal().equals(first.getContent().getFirst().getIdExternal()));
-        var filtered = stories.searchExplore(reader.getId(), "story", "OTHER", "FANTASÍA", false, Friendship.Status.ACCEPTED, PageRequest.of(0, 1));
+        var filtered = stories.searchExplore(reader.getId(), "story", "OTHER", "FANTASÍA", false, FriendshipEntity.Status.ACCEPTED, PageRequest.of(0, 1));
         assertEquals(2, filtered.getTotalElements());
         assertEquals(2, filtered.getTotalPages());
-        assertEquals(0, stories.searchExplore(reader.getId(), "Story 3", "", "", false, Friendship.Status.ACCEPTED, PageRequest.of(0, 10)).getTotalElements());
-        assertEquals(0, stories.searchExplore(reader.getId(), "", "reader", "", false, Friendship.Status.ACCEPTED, PageRequest.of(0, 10)).getTotalElements());
-        assertEquals(0, stories.searchExplore(reader.getId(), "", "", "", true, Friendship.Status.ACCEPTED, PageRequest.of(0, 10)).getTotalElements());
+        assertEquals(0, stories.searchExplore(reader.getId(), "Story 3", "", "", false, FriendshipEntity.Status.ACCEPTED, PageRequest.of(0, 10)).getTotalElements());
+        assertEquals(0, stories.searchExplore(reader.getId(), "", "reader", "", false, FriendshipEntity.Status.ACCEPTED, PageRequest.of(0, 10)).getTotalElements());
+        assertEquals(0, stories.searchExplore(reader.getId(), "", "", "", true, FriendshipEntity.Status.ACCEPTED, PageRequest.of(0, 10)).getTotalElements());
         var update = factory.createEntityManager();
         update.getTransaction().begin();
-        update.find(Friendship.class, friendship.getId()).setStatus(Friendship.Status.ACCEPTED);
+        update.find(FriendshipEntity.class, friendship.getId()).setStatus(FriendshipEntity.Status.ACCEPTED);
         update.getTransaction().commit();
         update.close();
-        assertEquals(2, stories.searchExplore(reader.getId(), "", "", "Fantasía", true, Friendship.Status.ACCEPTED, PageRequest.of(0, 1)).getTotalElements());
+        assertEquals(2, stories.searchExplore(reader.getId(), "", "", "Fantasía", true, FriendshipEntity.Status.ACCEPTED, PageRequest.of(0, 1)).getTotalElements());
         assertEquals(java.util.Set.of("Fantasía", "Romance"), new java.util.HashSet<>(stories.findExploreGenres(reader.getId())));
 
         var addChapters = factory.createEntityManager();

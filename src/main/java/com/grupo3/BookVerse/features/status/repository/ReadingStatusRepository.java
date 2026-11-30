@@ -117,4 +117,95 @@ public interface ReadingStatusRepository extends JpaRepository<ReadingStatusEnti
             UUID storyId
     );
 
+    @Query("""
+        SELECT COUNT(rs)
+        FROM ReadingStatusEntity rs
+        WHERE rs.user.idExternal = :userId
+          AND rs.book IS NOT NULL
+          AND rs.status = :status
+          AND rs.finishedAt >= :startDate
+          AND rs.finishedAt < :endDate
+        """)
+    long countFinishedBooksByUserAndDateRange(
+            @Param("userId") UUID userId,
+            @Param("status") ReadingStatusEnum status,
+            @Param("startDate") java.time.LocalDateTime startDate,
+            @Param("endDate") java.time.LocalDateTime endDate
+    );
+
+    @Query("""
+        SELECT rs
+        FROM ReadingStatusEntity rs
+        JOIN FETCH rs.book b
+        WHERE rs.user.idExternal = :userId
+          AND rs.book IS NOT NULL
+          AND rs.status = :status
+          AND rs.finishedAt >= :startDate
+          AND rs.finishedAt < :endDate
+          AND b.deleted = false
+        ORDER BY rs.finishedAt DESC
+        """)
+    List<ReadingStatusEntity> findFinishedBooksByUserAndDateRange(
+            @Param("userId") UUID userId,
+            @Param("status") ReadingStatusEnum status,
+            @Param("startDate") java.time.LocalDateTime startDate,
+            @Param("endDate") java.time.LocalDateTime endDate
+    );
+
+    @Query("""
+        SELECT COUNT(rs)
+        FROM ReadingStatusEntity rs
+        JOIN rs.book b
+        WHERE rs.user.idExternal = :userId
+          AND rs.status = :status
+          AND rs.finishedAt >= :startDate
+          AND rs.finishedAt < :endDate
+          AND b.deleted = false
+          AND LOWER(b.categories) LIKE LOWER(CONCAT('%', :theme, '%'))
+        """)
+    long countFinishedBooksByCategoryAndDateRange(
+            @Param("userId") UUID userId,
+            @Param("status") ReadingStatusEnum status,
+            @Param("theme") String theme,
+            @Param("startDate") java.time.LocalDateTime startDate,
+            @Param("endDate") java.time.LocalDateTime endDate
+    );
+
+    @Query("""
+        SELECT COUNT(rs)
+        FROM ReadingStatusEntity rs
+        JOIN rs.story s
+        WHERE rs.user.idExternal = :userId
+          AND rs.status = :status
+          AND rs.finishedAt >= :startDate
+          AND rs.finishedAt < :endDate
+          AND s.deleted = false
+          AND s.hidden = false
+          AND LOWER(s.genre) = LOWER(:theme)
+        """)
+    long countFinishedStoriesByGenreAndDateRange(
+            @Param("userId") UUID userId,
+            @Param("status") ReadingStatusEnum status,
+            @Param("theme") String theme,
+            @Param("startDate") java.time.LocalDateTime startDate,
+            @Param("endDate") java.time.LocalDateTime endDate
+    );
+
+    @Query("""
+        SELECT COUNT(rs)
+        FROM ReadingStatusEntity rs
+        JOIN rs.story s
+        WHERE rs.user.idExternal = :userId
+          AND rs.status = :status
+          AND rs.finishedAt >= :startDate
+          AND rs.finishedAt < :endDate
+          AND s.deleted = false
+          AND s.hidden = false
+        """)
+    long countFinishedStoriesByDateRange(
+            @Param("userId") UUID userId,
+            @Param("status") ReadingStatusEnum status,
+            @Param("startDate") java.time.LocalDateTime startDate,
+            @Param("endDate") java.time.LocalDateTime endDate
+    );
 }
