@@ -31,8 +31,7 @@ public interface StoryRepository extends JpaRepository<StoryEntity, Long> {
               AND (:title = '' OR LOCATE(LOWER(:title), LOWER(s.title)) > 0)
               AND (:author = '' OR LOCATE(LOWER(:author), LOWER(s.author.username)) > 0)
               AND (:genre = '' OR LOWER(s.genre) = LOWER(:genre))
-              AND (:friendsOnly = false OR EXISTS (
-                  SELECT f.id FROM Friendship f WHERE f.status = :acceptedStatus AND
+              AND (:friendsOnly = false OR EXISTS (SELECT f.id FROM FriendshipEntity f WHERE f.status = :acceptedStatus AND
                     ((f.userLow.id = :readerId AND f.userHigh.id = s.author.id)
                       OR (f.userHigh.id = :readerId AND f.userLow.id = s.author.id))))
             ORDER BY s.createdAt DESC, s.id DESC

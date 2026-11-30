@@ -154,25 +154,6 @@ public interface ReadingStatusRepository extends JpaRepository<ReadingStatusEnti
     );
 
     @Query("""
-        SELECT rs
-        FROM ReadingStatusEntity rs
-        JOIN FETCH rs.book b
-        WHERE rs.user.idExternal = :userId
-          AND rs.book IS NOT NULL
-          AND rs.status = :status
-          AND rs.finishedAt >= :startDate
-          AND rs.finishedAt < :endDate
-          AND b.deleted = false
-        ORDER BY rs.finishedAt DESC
-        """)
-    List<ReadingStatusEntity> findFinishedBooksByUserAndDateRange(
-            @Param("userId") UUID userId,
-            @Param("status") ReadingStatusEnum status,
-            @Param("startDate") java.time.LocalDateTime startDate,
-            @Param("endDate") java.time.LocalDateTime endDate
-    );
-
-    @Query("""
         SELECT COUNT(rs)
         FROM ReadingStatusEntity rs
         JOIN rs.book b
@@ -227,5 +208,79 @@ public interface ReadingStatusRepository extends JpaRepository<ReadingStatusEnti
             @Param("status") ReadingStatusEnum status,
             @Param("startDate") java.time.LocalDateTime startDate,
             @Param("endDate") java.time.LocalDateTime endDate
+    );
+
+    @Query("""
+        SELECT YEAR(rs.finishedAt), COUNT(rs)
+        FROM ReadingStatusEntity rs
+        WHERE rs.user.idExternal = :userId
+          AND rs.book IS NOT NULL
+          AND rs.status = :status
+          AND rs.finishedAt IS NOT NULL
+        GROUP BY YEAR(rs.finishedAt)
+        """)
+    List<Object[]> countFinishedBooksByUserGroupedByYear(
+            @Param("userId") UUID userId,
+            @Param("status") ReadingStatusEnum status
+    );
+
+    @EntityGraph(attributePaths = {"book", "story"})
+    @Query("""
+        SELECT rs
+        FROM ReadingStatusEntity rs
+        LEFT JOIN rs.book b
+        LEFT JOIN rs.story s
+        WHERE rs.user.idExternal = :userId
+          AND rs.status = :status
+          AND rs.finishedAt >= :startDate
+          AND rs.finishedAt < :endDate
+          AND (
+                (b IS NOT NULL AND b.deleted = false)
+                OR
+                (
+                    s IS NOT NULL
+                    AND s.deleted = false
+                    AND s.hidden = false
+                    AND s.moderationRemoved = false
+                )
+          )
+        ORDER BY rs.finishedAt DESC
+        """)
+    List<ReadingStatusEntity> findFinishedReadingsByUserAndDateRange(
+            @Param("userId") UUID userId,
+            @Param("status") ReadingStatusEnum status,
+            @Param("startDate") java.time.LocalDateTime startDate,
+            @Param("endDate") java.time.LocalDateTime endDate
+    );
+
+    @Query(
+            value = """
+                SELECT rs
+                FROM ReadingStatusEntity rs
+                JOIN FETCH rs.book b
+                WHERE rs.user.idExternal = :userId
+                  AND rs.status = :status
+                  AND rs.finishedAt >= :startDate
+                  AND rs.finishedAt < :endDate
+                  AND b.deleted = false
+                ORDER BY rs.finishedAt DESC
+                """,
+            countQuery = """
+                SELECT COUNT(rs)
+                FROM ReadingStatusEntity rs
+                JOIN rs.book b
+                WHERE rs.user.idExternal = :userId
+                  AND rs.status = :status
+                  AND rs.finishedAt >= :startDate
+                  AND rs.finishedAt < :endDate
+                  AND b.deleted = false
+                """
+    )
+    Page<ReadingStatusEntity> findFinishedBooksByUserAndDateRange(
+            @Param("userId") UUID userId,
+            @Param("status") ReadingStatusEnum status,
+            @Param("startDate") java.time.LocalDateTime startDate,
+            @Param("endDate") java.time.LocalDateTime endDate,
+            Pageable pageable
     );
 }
