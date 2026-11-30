@@ -44,7 +44,7 @@ public class MercadoPagoSubscriptionServiceImpl
                             .payerEmail(payerEmail)
                             .reason("BookVerse Premium")
                             .externalReference(userSubscriptionId.toString())
-                            .backUrl(premiumProperties.getBackUrl())
+                            .backUrl(buildProfileBackUrl())
                             .status("pending")
                             .autoRecurring(autoRecurring)
                             .build();
@@ -74,6 +74,13 @@ public class MercadoPagoSubscriptionServiceImpl
                     ex
             );
         }
+    }
+
+    private String buildProfileBackUrl() {
+        String baseUrl = premiumProperties.getBackUrl()
+                .replaceAll("/+$", "");
+
+        return baseUrl + "/profile?subscription_return=true";
     }
 
     @Override
