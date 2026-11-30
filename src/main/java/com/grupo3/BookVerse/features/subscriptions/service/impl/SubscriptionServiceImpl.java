@@ -29,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -66,8 +67,29 @@ public class SubscriptionServiceImpl implements SubscriptionService {
 
         UserEntity authenticatedUser = getAuthenticatedUser();
 
-        validateUserCanSubscribeToPremium(authenticatedUser);
         validatePremiumConfiguration();
+
+        UserSubscriptionEntity pendingSubscription =
+                userSubscriptionRepository
+                        .findByUser_IdExternalAndStatus(
+                                authenticatedUser.getIdExternal(),
+                                UserSubscriptionStatus.PENDING
+                        )
+                        .orElse(null);
+
+        if (pendingSubscription != null) {
+            PremiumSubscriptionCheckoutResponseDto result =
+                    resumePendingPremiumCheckout(
+                            authenticatedUser,
+                            pendingSubscription
+                    );
+
+            if (result != null) {
+                return result;
+            }
+        }
+
+        validateUserCanSubscribeToPremium(authenticatedUser);
 
         SubscriptionEntity premiumPlan =
                 subscriptionRepository
@@ -126,6 +148,68 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .checkoutUrl(
                         mercadoPagoSubscription.checkoutUrl()
                 )
+                .build();
+    }
+
+    private PremiumSubscriptionCheckoutResponseDto resumePendingPremiumCheckout(
+            UserEntity authenticatedUser,
+            UserSubscriptionEntity pendingSubscription
+    ) {
+        String providerSubscriptionId =
+                pendingSubscription.getProviderSubscriptionId();
+
+        if (providerSubscriptionId == null || providerSubscriptionId.isBlank()) {
+            throw new BadRequestException(
+                    "The pending subscription does not have a Mercado Pago subscription id"
+            );
+        }
+
+        MercadoPagoSubscriptionResponseDto providerSubscription =
+                mercadoPagoSubscriptionService.getSubscription(
+                        providerSubscriptionId
+                );
+
+        validateExternalReference(
+                pendingSubscription,
+                providerSubscription.externalReference()
+        );
+
+        UserSubscriptionStatus currentStatus =
+                mapProviderSubscriptionStatus(providerSubscription.status());
+
+        if (currentStatus != UserSubscriptionStatus.PENDING) {
+            pendingSubscription.setStatus(currentStatus);
+            userSubscriptionRepository.save(pendingSubscription);
+
+            if (currentStatus != UserSubscriptionStatus.ACTIVE) {
+                return null;
+            }
+
+            applySubscriptionPlan(
+                    authenticatedUser,
+                    pendingSubscription.getSubscription(),
+                    currentStatus
+            );
+            userRepository.save(authenticatedUser);
+        }
+
+        String checkoutUrl = currentStatus == UserSubscriptionStatus.PENDING
+                ? providerSubscription.checkoutUrl()
+                : null;
+        if (currentStatus == UserSubscriptionStatus.PENDING
+                && (checkoutUrl == null || checkoutUrl.isBlank())) {
+            throw new PaymentProviderException(
+                    "Mercado Pago did not return the checkout URL for the pending subscription",
+                    null
+            );
+        }
+
+        return PremiumSubscriptionCheckoutResponseDto.builder()
+                .userSubscriptionId(pendingSubscription.getIdExternal())
+                .status(currentStatus)
+                .amount(premiumProperties.getPrice())
+                .providerSubscriptionId(providerSubscriptionId)
+                .checkoutUrl(checkoutUrl)
                 .build();
     }
 
@@ -461,7 +545,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
             );
         }
 
-        return switch (providerStatus) {
+        return switch (providerStatus.toLowerCase(Locale.ROOT)) {
             case "authorized" ->
                     UserSubscriptionStatus.ACTIVE;
 
