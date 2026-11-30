@@ -3,7 +3,7 @@ package com.grupo3.BookVerse.features.readingGoals.service;
 import com.grupo3.BookVerse.features.readingGoals.dto.MonthlyReadingRecapDto;
 import com.grupo3.BookVerse.features.readingGoals.dto.ReadingGoalRequestDto;
 import com.grupo3.BookVerse.features.readingGoals.dto.ReadingGoalResponseDto;
-
+import org.springframework.data.domain.Pageable;
 import java.util.List;
 
 public interface ReadingGoalService {
@@ -21,7 +21,8 @@ public interface ReadingGoalService {
 
     MonthlyReadingRecapDto getMonthlyRecap(
             Integer year,
-            Integer month
+            Integer month,
+            Pageable pageable
     );
 
 }

@@ -3,7 +3,8 @@ package com.grupo3.BookVerse.features.readingGoals.service.impl;
 import com.grupo3.BookVerse.common.exception.BadRequestException;
 import com.grupo3.BookVerse.common.exception.DuplicateResourceException;
 import com.grupo3.BookVerse.common.exception.ResourceNotFoundException;
-import com.grupo3.BookVerse.features.books.mapper.BookMapper;
+import com.grupo3.BookVerse.features.readingGoals.dto.MonthlyReadingBookDto;
+import org.springframework.data.domain.Pageable;
 import com.grupo3.BookVerse.features.readingGoals.domain.ReadingGoalEntity;
 import com.grupo3.BookVerse.features.readingGoals.dto.MonthlyReadingRecapDto;
 import com.grupo3.BookVerse.features.readingGoals.dto.ReadingGoalRequestDto;
@@ -23,6 +24,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -30,7 +33,6 @@ public class ReadingGoalServiceImpl implements ReadingGoalService {
 
     private final ReadingGoalRepository readingGoalRepository;
     private final ReadingStatusRepository readingStatusRepository;
-    private final BookMapper bookMapper;
 
     @Override
     @Transactional
@@ -81,12 +83,36 @@ public class ReadingGoalServiceImpl implements ReadingGoalService {
     public List<ReadingGoalResponseDto> getMyGoals() {
         UserEntity user = getAuthenticatedUser();
 
-        return readingGoalRepository
-                .findByUserIdExternalOrderByYearDesc(
-                        user.getIdExternal()
+        List<ReadingGoalEntity> goals =
+                readingGoalRepository
+                        .findByUserIdExternalOrderByYearDesc(
+                                user.getIdExternal()
+                        );
+
+        Map<Integer, Long> completedByYear =
+                readingStatusRepository
+                        .countFinishedBooksByUserGroupedByYear(
+                                user.getIdExternal(),
+                                ReadingStatusEnum.FINISHED
+                        )
+                        .stream()
+                        .collect(
+                                Collectors.toMap(
+                                        row -> ((Number) row[0]).intValue(),
+                                        row -> ((Number) row[1]).longValue()
+                                )
+                        );
+
+        return goals.stream()
+                .map(goal ->
+                        buildResponse(
+                                goal,
+                                completedByYear.getOrDefault(
+                                        goal.getYear(),
+                                        0L
+                                )
+                        )
                 )
-                .stream()
-                .map(this::buildResponse)
                 .toList();
     }
 
@@ -94,7 +120,8 @@ public class ReadingGoalServiceImpl implements ReadingGoalService {
     @Transactional(readOnly = true)
     public MonthlyReadingRecapDto getMonthlyRecap(
             Integer year,
-            Integer month
+            Integer month,
+            Pageable pageable
     ) {
         UserEntity user = getAuthenticatedUser();
 
@@ -114,22 +141,30 @@ public class ReadingGoalServiceImpl implements ReadingGoalService {
                                 user.getIdExternal(),
                                 ReadingStatusEnum.FINISHED,
                                 startDate,
-                                endDate
+                                endDate,
+                                pageable
                         );
 
-        var books = finishedReadings.stream()
-                .map(readingStatus -> readingStatus.getBook())
-                .map(bookMapper::toResponseDto)
-                .toList();
+        var books =
+                finishedReadings.map(readingStatus -> {
+                    var book = readingStatus.getBook();
+
+                    return new MonthlyReadingBookDto(
+                            book.getIdExternal(),
+                            book.getTitle(),
+                            book.getAuthors(),
+                            book.getThumbnailUrl(),
+                            readingStatus.getFinishedAt()
+                    );
+                });
 
         return new MonthlyReadingRecapDto(
                 year,
                 month,
-                books.size(),
+                finishedReadings.getTotalElements(),
                 books
         );
     }
-
 
     @Override
     @Transactional
@@ -179,6 +214,43 @@ public class ReadingGoalServiceImpl implements ReadingGoalService {
                                 endDate
                         );
 
+        long remaining =
+                Math.max(
+                        goal.getTargetBooks() - completed,
+                        0
+                );
+
+        double percentage =
+                Math.min(
+                        100.0,
+                        completed * 100.0 / goal.getTargetBooks()
+                );
+
+        long expectedByToday =
+                calculateExpectedByToday(
+                        goal.getYear(),
+                        goal.getTargetBooks()
+                );
+
+        long difference =
+                completed - expectedByToday;
+
+        return new ReadingGoalResponseDto(
+                goal.getIdExternal(),
+                goal.getYear(),
+                goal.getTargetBooks(),
+                completed,
+                remaining,
+                Math.round(percentage * 10.0) / 10.0,
+                expectedByToday,
+                difference
+        );
+    }
+
+    private ReadingGoalResponseDto buildResponse(
+            ReadingGoalEntity goal,
+            long completed
+    ) {
         long remaining =
                 Math.max(
                         goal.getTargetBooks() - completed,

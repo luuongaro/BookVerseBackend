@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -48,100 +47,40 @@ public class ReadingActivityServiceImpl
     @Override
     @Transactional(readOnly = true)
     public ReadingStreakResponseDto getMyStreak() {
-
         UserEntity user = getAuthenticatedUser();
 
-        List<ReadingActivityEntity> activities =
-                readingActivityRepository
-                        .findByUserIdExternalOrderByActivityDateAsc(
-                                user.getIdExternal()
-                        );
+        LocalDate today = LocalDate.now();
 
-        if (activities.isEmpty()) {
-            return new ReadingStreakResponseDto(
-                    0,
-                    0,
-                    0,
-                    null
-            );
-        }
+        var streak =
+                readingActivityRepository.calculateStreak(
+                        user.getIdExternal(),
+                        today,
+                        today.minusDays(1)
+                );
 
-        long longestStreak = calculateLongestStreak(activities);
-        long currentStreak = calculateCurrentStreak(activities);
+        long currentStreak =
+                streak.getCurrentStreak() == null
+                        ? 0L
+                        : streak.getCurrentStreak().longValue();
 
-        LocalDate lastActivityDate =
-                activities.getLast().getActivityDate();
+        long longestStreak =
+                streak.getLongestStreak() == null
+                        ? 0L
+                        : streak.getLongestStreak().longValue();
+
+        long totalActiveDays =
+                streak.getTotalActiveDays() == null
+                        ? 0L
+                        : streak.getTotalActiveDays().longValue();
 
         return new ReadingStreakResponseDto(
                 currentStreak,
                 longestStreak,
-                activities.size(),
-                lastActivityDate
+                totalActiveDays,
+                streak.getLastActivityDate()
         );
     }
 
-    private long calculateLongestStreak(
-            List<ReadingActivityEntity> activities
-    ) {
-        long longest = 1;
-        long current = 1;
-
-        for (int i = 1; i < activities.size(); i++) {
-
-            LocalDate previous =
-                    activities.get(i - 1).getActivityDate();
-
-            LocalDate currentDate =
-                    activities.get(i).getActivityDate();
-
-            if (previous.plusDays(1).equals(currentDate)) {
-                current++;
-                longest = Math.max(longest, current);
-            } else {
-                current = 1;
-            }
-        }
-
-        return longest;
-    }
-
-    private long calculateCurrentStreak(
-            List<ReadingActivityEntity> activities
-    ) {
-        LocalDate today = LocalDate.now();
-
-        LocalDate lastActivity =
-                activities.getLast().getActivityDate();
-
-        /*
-         * Si leyó hoy, la racha está vigente.
-         * Si la última actividad fue ayer, todavía no perdió
-         * la racha durante el día actual.
-         */
-        if (!lastActivity.equals(today)
-                && !lastActivity.equals(today.minusDays(1))) {
-            return 0;
-        }
-
-        long streak = 1;
-
-        for (int i = activities.size() - 1; i > 0; i--) {
-
-            LocalDate current =
-                    activities.get(i).getActivityDate();
-
-            LocalDate previous =
-                    activities.get(i - 1).getActivityDate();
-
-            if (!previous.plusDays(1).equals(current)) {
-                break;
-            }
-
-            streak++;
-        }
-
-        return streak;
-    }
 
     private UserEntity getAuthenticatedUser() {
 

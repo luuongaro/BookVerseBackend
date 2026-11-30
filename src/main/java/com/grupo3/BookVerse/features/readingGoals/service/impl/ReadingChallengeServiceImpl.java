@@ -8,6 +8,7 @@ import com.grupo3.BookVerse.features.readingGoals.dto.ReadingChallengeRequestDto
 import com.grupo3.BookVerse.features.readingGoals.dto.ReadingChallengeResponseDto;
 import com.grupo3.BookVerse.features.readingGoals.repository.ReadingChallengeRepository;
 import com.grupo3.BookVerse.features.readingGoals.service.ReadingChallengeService;
+import com.grupo3.BookVerse.features.status.domain.ReadingStatusEntity;
 import com.grupo3.BookVerse.features.status.domain.ReadingStatusEnum;
 import com.grupo3.BookVerse.features.status.repository.ReadingStatusRepository;
 import com.grupo3.BookVerse.features.users.domain.UserEntity;
@@ -17,8 +18,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -64,12 +67,47 @@ public class ReadingChallengeServiceImpl
     public List<ReadingChallengeResponseDto> getMyChallenges() {
         UserEntity user = getAuthenticatedUser();
 
-        return readingChallengeRepository
-                .findByUserIdExternalOrderByStartDateDesc(
-                        user.getIdExternal()
+        List<ReadingChallengeEntity> challenges =
+                readingChallengeRepository
+                        .findByUserIdExternalOrderByStartDateDesc(
+                                user.getIdExternal()
+                        );
+
+        if (challenges.isEmpty()) {
+            return List.of();
+        }
+
+        LocalDate earliestStartDate =
+                challenges.stream()
+                        .map(ReadingChallengeEntity::getStartDate)
+                        .min(LocalDate::compareTo)
+                        .orElseThrow();
+
+        LocalDate latestEndDate =
+                challenges.stream()
+                        .map(ReadingChallengeEntity::getEndDate)
+                        .max(LocalDate::compareTo)
+                        .orElseThrow();
+
+        List<ReadingStatusEntity> finishedReadings =
+                readingStatusRepository
+                        .findFinishedReadingsByUserAndDateRange(
+                                user.getIdExternal(),
+                                ReadingStatusEnum.FINISHED,
+                                earliestStartDate.atStartOfDay(),
+                                latestEndDate.plusDays(1).atStartOfDay()
+                        );
+
+        return challenges.stream()
+                .map(challenge ->
+                        buildResponse(
+                                challenge,
+                                countCompletedReadings(
+                                        challenge,
+                                        finishedReadings
+                                )
+                        )
                 )
-                .stream()
-                .map(this::buildResponse)
                 .toList();
     }
 
@@ -189,6 +227,91 @@ public class ReadingChallengeServiceImpl
                                     endDate
                             );
         };
+    }
+
+    private long countCompletedReadings(
+            ReadingChallengeEntity challenge,
+            List<ReadingStatusEntity> finishedReadings
+    ) {
+        return finishedReadings.stream()
+                .filter(readingStatus ->
+                        readingStatus.getFinishedAt() != null
+                                && !readingStatus.getFinishedAt()
+                                .toLocalDate()
+                                .isBefore(challenge.getStartDate())
+                                && !readingStatus.getFinishedAt()
+                                .toLocalDate()
+                                .isAfter(challenge.getEndDate())
+                )
+                .filter(readingStatus ->
+                        matchesChallenge(
+                                challenge,
+                                readingStatus
+                        )
+                )
+                .count();
+    }
+    private boolean matchesChallenge(
+            ReadingChallengeEntity challenge,
+            ReadingStatusEntity readingStatus
+    ) {
+        return switch (challenge.getChallengeType()) {
+
+            case BOOK_CATEGORY ->
+                    readingStatus.getBook() != null
+                            && readingStatus.getBook().getCategories() != null
+                            && readingStatus.getBook()
+                            .getCategories()
+                            .toLowerCase(Locale.ROOT)
+                            .contains(
+                                    challenge.getTheme()
+                                            .toLowerCase(Locale.ROOT)
+                            );
+
+            case STORY_GENRE ->
+                    readingStatus.getStory() != null
+                            && readingStatus.getStory().getGenre() != null
+                            && readingStatus.getStory()
+                            .getGenre()
+                            .equalsIgnoreCase(
+                                    challenge.getTheme()
+                            );
+
+            case BOOKVERSE_STORIES ->
+                    readingStatus.getStory() != null;
+        };
+    }
+    private ReadingChallengeResponseDto buildResponse(
+            ReadingChallengeEntity challenge,
+            long completed
+    ) {
+        long remaining =
+                Math.max(
+                        challenge.getTarget() - completed,
+                        0
+                );
+
+        double percentage =
+                Math.min(
+                        100.0,
+                        completed * 100.0
+                                / challenge.getTarget()
+                );
+
+        return new ReadingChallengeResponseDto(
+                challenge.getIdExternal(),
+                challenge.getTitle(),
+                challenge.getDescription(),
+                challenge.getChallengeType(),
+                challenge.getTarget(),
+                challenge.getTheme(),
+                challenge.getStartDate(),
+                challenge.getEndDate(),
+                completed,
+                remaining,
+                Math.round(percentage * 10.0) / 10.0,
+                completed >= challenge.getTarget()
+        );
     }
 
     private void validateRequest(

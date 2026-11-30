@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -131,32 +132,39 @@ public class ReadingGoalController {
     @PreAuthorize("isAuthenticated()")
     @Operation(
             summary = "Get monthly reading recap",
-            description = "Retrieves the books completed by the authenticated user during a specific month.",
+            description = "Retrieves a paginated and lightweight summary of books completed by the authenticated user during a specific month.",
             security = @SecurityRequirement(name = "bearerAuth")
     )
     @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Monthly reading recap retrieved successfully"),
-            @ApiResponse(responseCode = "400", description = "Invalid year or month", content = @Content),
-            @ApiResponse(responseCode = "401", description = "Unauthorized", content = @Content)
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Monthly reading recap retrieved successfully"
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid year or month",
+                    content = @Content
+            ),
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "Unauthorized",
+                    content = @Content
+            )
     })
     public ResponseEntity<MonthlyReadingRecapDto> getMonthlyRecap(
-            @Parameter(
-                    description = "Year of the reading recap",
-                    required = true,
-                    example = "2026"
-            )
             @PathVariable Integer year,
-            @Parameter(
-                    description = "Month of the reading recap, from 1 to 12",
-                    required = true,
-                    example = "11"
-            )
-            @PathVariable Integer month
+            @PathVariable Integer month,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "12") int size
     ) {
         return ResponseEntity.ok(
                 readingGoalService.getMonthlyRecap(
                         year,
-                        month
+                        month,
+                        PageRequest.of(
+                                Math.max(0, page),
+                                Math.max(1, Math.min(24, size))
+                        )
                 )
         );
     }
