@@ -1,5 +1,6 @@
 package com.grupo3.BookVerse.features.status.service.impl;
 import com.grupo3.BookVerse.features.groups.groupReadingParticipant.service.GroupReadingParticipantService;
+import com.grupo3.BookVerse.features.readingGoals.service.ReadingActivityService;
 import com.grupo3.BookVerse.features.status.service.ReadingStatusService;
 import com.grupo3.BookVerse.features.stories.domain.StoryAccessType;
 import com.grupo3.BookVerse.features.stories.domain.StoryEntity;
@@ -26,6 +27,7 @@ import com.grupo3.BookVerse.features.status.dto.ReadingStatusResponseDto;
 import com.grupo3.BookVerse.features.status.mappers.ReadingStatusMapper;
 import com.grupo3.BookVerse.features.status.repository.ReadingStatusRepository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import java.util.HashSet;
@@ -49,6 +51,7 @@ public class ReadingStatusServiceImpl implements ReadingStatusService {
     private final BookRepository bookRepository;
     private final StoryRepository storyRepository;
     private final ChapterRepository chapterRepository;
+    private final ReadingActivityService readingActivityService;
 
     @Override
     @Transactional
@@ -90,9 +93,14 @@ public class ReadingStatusServiceImpl implements ReadingStatusService {
         entity.setUser(authenticatedUser);
         entity.setBook(book);
         entity.setStory(story);
+        entity.setFinishedAt(resolveFinishedAt(requestDto));
 
         ReadingStatusEntity saved =
                 readingStatusRepository.save(entity);
+
+        if (hasInitialReadingProgress(saved)) {
+            readingActivityService.recordActivity(authenticatedUser);
+        }
 
         groupReadingParticipantService
                 .synchronizeWithReadingStatus(saved);
@@ -193,6 +201,11 @@ public class ReadingStatusServiceImpl implements ReadingStatusService {
 
         validateCanModifyReadingStatus(entity, authenticatedUser);
 
+        ReadingStatusEnum previousStatus = entity.getStatus();
+        ProgressType previousProgressType = entity.getProgressType();
+        Integer previousProgressValue = entity.getProgressValue();
+
+
         boolean contentChanged =
                 !java.util.Objects.equals(
                         entity.getBook() == null
@@ -249,10 +262,19 @@ public class ReadingStatusServiceImpl implements ReadingStatusService {
         entity.setProgressValue(requestDto.progressValue());
         entity.setProgressTotal(requestDto.progressTotal());
         entity.setStartedAt(requestDto.startedAt());
-        entity.setFinishedAt(requestDto.finishedAt());
+        entity.setFinishedAt(resolveFinishedAt(requestDto));
 
         ReadingStatusEntity saved =
                 readingStatusRepository.save(entity);
+
+        if (hasReadingProgressIncreased(
+                previousStatus,
+                previousProgressType,
+                previousProgressValue,
+                saved
+        )) {
+            readingActivityService.recordActivity(authenticatedUser);
+        }
 
         groupReadingParticipantService
                 .synchronizeWithReadingStatus(saved);
@@ -287,6 +309,34 @@ public class ReadingStatusServiceImpl implements ReadingStatusService {
                     "A reading status must be associated with either a book or a story"
             );
         }
+    }
+
+    private LocalDateTime resolveFinishedAt(
+            ReadingStatusRequestDto requestDto
+    ) {
+        if (requestDto.status() != ReadingStatusEnum.FINISHED) {
+            return null;
+        }
+
+        LocalDateTime finishedAt =
+                requestDto.finishedAt() != null
+                        ? requestDto.finishedAt()
+                        : LocalDateTime.now();
+
+        if (finishedAt.isAfter(LocalDateTime.now())) {
+            throw new BadRequestException(
+                    "finishedAt cannot be in the future"
+            );
+        }
+
+        if (requestDto.startedAt() != null
+                && finishedAt.isBefore(requestDto.startedAt())) {
+            throw new BadRequestException(
+                    "finishedAt cannot be before startedAt"
+            );
+        }
+
+        return finishedAt;
     }
 
     private void validateProgress(
@@ -725,5 +775,40 @@ public class ReadingStatusServiceImpl implements ReadingStatusService {
                     "A finished story must be recorded at its last published chapter"
             );
         }
+    }
+
+    private boolean hasInitialReadingProgress(
+            ReadingStatusEntity readingStatus
+    ) {
+        return readingStatus.getProgressType() != null
+                && readingStatus.getProgressValue() != null
+                && readingStatus.getProgressValue() > 0;
+    }
+
+    private boolean hasReadingProgressIncreased(
+            ReadingStatusEnum previousStatus,
+            ProgressType previousProgressType,
+            Integer previousProgressValue,
+            ReadingStatusEntity updated
+    ) {
+        if (previousStatus != ReadingStatusEnum.FINISHED
+                && updated.getStatus() == ReadingStatusEnum.FINISHED) {
+            return true;
+        }
+
+        if (updated.getProgressType() == null
+                || updated.getProgressValue() == null) {
+            return false;
+        }
+
+        if (previousProgressType != updated.getProgressType()) {
+            return false;
+        }
+
+        if (previousProgressValue == null) {
+            return updated.getProgressValue() > 0;
+        }
+
+        return updated.getProgressValue() > previousProgressValue;
     }
 }

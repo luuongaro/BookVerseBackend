@@ -4,6 +4,7 @@ import com.grupo3.BookVerse.common.exception.BadRequestException;
 import com.grupo3.BookVerse.common.exception.ResourceNotFoundException;
 import com.grupo3.BookVerse.features.chapters.dto.ChapterSummaryDto;
 import com.grupo3.BookVerse.features.chapters.repository.ChapterRepository;
+import com.grupo3.BookVerse.features.friends.domain.FriendshipEntity;
 import com.grupo3.BookVerse.features.stories.domain.StoryAccessType;
 import com.grupo3.BookVerse.features.stories.domain.StoryEntity;
 import com.grupo3.BookVerse.features.stories.dto.StoryDetailResponseDto;
@@ -81,7 +82,7 @@ public class StoryServiceImpl implements StoryService {
     @Override
     @Transactional(readOnly = true)
     public Page<StoryResponseDto> searchStoriesToExplore(String title, String author, String genre, boolean friendsOnly, Pageable pageable) {
-        return storyRepository.searchExplore(getAuthenticatedUser().getId(), title.strip(), author.strip(), genre.strip(), friendsOnly, com.grupo3.BookVerse.features.friends.Friendship.Status.ACCEPTED, pageable).map(this::toResponseDto);
+        return storyRepository.searchExplore(getAuthenticatedUser().getId(), title.strip(), author.strip(), genre.strip(), friendsOnly, FriendshipEntity.Status.ACCEPTED, pageable).map(this::toResponseDto);
     }
 
     @Override

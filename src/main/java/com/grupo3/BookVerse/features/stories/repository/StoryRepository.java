@@ -2,7 +2,7 @@ package com.grupo3.BookVerse.features.stories.repository;
 
 import com.grupo3.BookVerse.features.stories.domain.StoryAccessType;
 import com.grupo3.BookVerse.features.stories.domain.StoryEntity;
-import com.grupo3.BookVerse.features.friends.Friendship;
+import com.grupo3.BookVerse.features.friends.domain.FriendshipEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -38,9 +38,9 @@ public interface StoryRepository extends JpaRepository<StoryEntity, Long> {
             ORDER BY s.createdAt DESC, s.id DESC
             """)
     Page<StoryEntity> searchExplore(@Param("readerId") Long readerId, @Param("title") String title,
-                                   @Param("author") String author, @Param("genre") String genre,
-                                   @Param("friendsOnly") boolean friendsOnly,
-                                   @Param("acceptedStatus") Friendship.Status acceptedStatus, Pageable pageable);
+                                    @Param("author") String author, @Param("genre") String genre,
+                                    @Param("friendsOnly") boolean friendsOnly,
+                                    @Param("acceptedStatus") FriendshipEntity.Status acceptedStatus, Pageable pageable);
 
     @Query("""
             SELECT DISTINCT s.genre FROM StoryEntity s

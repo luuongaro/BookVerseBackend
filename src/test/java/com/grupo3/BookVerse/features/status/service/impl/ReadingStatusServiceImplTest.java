@@ -6,6 +6,7 @@ import com.grupo3.BookVerse.features.books.domain.BookEntity;
 import com.grupo3.BookVerse.features.books.repository.BookRepository;
 import com.grupo3.BookVerse.features.chapters.repository.ChapterRepository;
 import com.grupo3.BookVerse.features.groups.groupReadingParticipant.service.GroupReadingParticipantService;
+import com.grupo3.BookVerse.features.readingGoals.service.ReadingActivityService;
 import com.grupo3.BookVerse.features.roles.domain.RoleEntity;
 import com.grupo3.BookVerse.features.status.domain.ProgressType;
 import com.grupo3.BookVerse.features.status.domain.ReadingStatusEntity;
@@ -63,6 +64,9 @@ class ReadingStatusServiceImplTest {
 
     @Mock
     private ChapterRepository chapterRepository;
+
+    @Mock
+    private ReadingActivityService readingActivityService;
 
     @InjectMocks
     private ReadingStatusServiceImpl readingStatusService;
@@ -207,6 +211,8 @@ class ReadingStatusServiceImplTest {
                         .user(user)
                         .book(book)
                         .status(ReadingStatusEnum.IN_PROGRESS)
+                        .progressType(ProgressType.PERCENTAGE)
+                        .progressValue(25)
                         .build();
 
         ReadingStatusResponseDto response =
@@ -261,6 +267,9 @@ class ReadingStatusServiceImplTest {
 
         verify(groupReadingParticipantService)
                 .synchronizeWithReadingStatus(savedEntity);
+
+        verify(readingActivityService)
+                .recordActivity(user);
     }
 
     @Test
@@ -785,6 +794,8 @@ class ReadingStatusServiceImplTest {
                 entity.getProgressValue()
         );
 
+        assertNotNull(entity.getFinishedAt());
+        assertFalse(entity.getFinishedAt().isAfter(java.time.LocalDateTime.now()));
         assertEquals(
                 book,
                 entity.getBook()
@@ -797,6 +808,127 @@ class ReadingStatusServiceImplTest {
 
         verify(groupReadingParticipantService)
                 .synchronizeWithReadingStatus(entity);
+    }
+
+    @Test
+    void shouldRejectFutureFinishedAt() {
+
+        UUID bookId = UUID.randomUUID();
+
+        UserEntity user = buildUser(
+                1L,
+                "reader@mail.com",
+                "ROLE_USER",
+                SubscriptionType.FREE
+        );
+
+        ReadingStatusRequestDto request =
+                new ReadingStatusRequestDto(
+                        bookId,
+                        null,
+                        ReadingStatusEnum.FINISHED,
+                        null,
+                        java.time.LocalDateTime.now().plusDays(1),
+                        ProgressType.PERCENTAGE,
+                        100,
+                        null
+                );
+
+        authenticateAs(user);
+
+        when(userRepository.findByIdWithSubscription(user.getId()))
+                .thenReturn(Optional.of(user));
+
+        when(bookRepository.findByIdExternal(bookId))
+                .thenReturn(Optional.of(
+                        BookEntity.builder()
+                                .idExternal(bookId)
+                                .title("Book")
+                                .build()
+                ));
+
+        when(readingStatusMapper.toEntity(request))
+                .thenReturn(
+                        ReadingStatusEntity.builder()
+                                .status(ReadingStatusEnum.FINISHED)
+                                .build()
+                );
+
+        assertThrows(
+                BadRequestException.class,
+                () -> readingStatusService.createReadingStatus(request)
+        );
+
+        verify(readingStatusRepository, never())
+                .save(any(ReadingStatusEntity.class));
+    }
+
+    @Test
+    void shouldClearFinishedAtWhenReadingIsNoLongerFinished() {
+
+        UUID idExternal = UUID.randomUUID();
+        UUID bookId = UUID.randomUUID();
+
+        UserEntity user = buildUser(
+                1L,
+                "reader@mail.com",
+                "ROLE_USER",
+                SubscriptionType.FREE
+        );
+
+        BookEntity book = BookEntity.builder()
+                .idExternal(bookId)
+                .title("Book")
+                .build();
+
+        ReadingStatusEntity entity =
+                ReadingStatusEntity.builder()
+                        .idExternal(idExternal)
+                        .user(user)
+                        .book(book)
+                        .status(ReadingStatusEnum.FINISHED)
+                        .finishedAt(java.time.LocalDateTime.now().minusDays(2))
+                        .build();
+
+        ReadingStatusRequestDto request =
+                new ReadingStatusRequestDto(
+                        bookId,
+                        null,
+                        ReadingStatusEnum.IN_PROGRESS,
+                        java.time.LocalDateTime.now().minusDays(5),
+                        null,
+                        ProgressType.PERCENTAGE,
+                        50,
+                        null
+                );
+
+        authenticateAs(user);
+
+        when(readingStatusRepository.findByIdExternal(idExternal))
+                .thenReturn(Optional.of(entity));
+
+        when(userRepository.findByIdWithSubscription(user.getId()))
+                .thenReturn(Optional.of(user));
+
+        when(bookRepository.findByIdExternal(bookId))
+                .thenReturn(Optional.of(book));
+
+        when(readingStatusRepository.save(entity))
+                .thenReturn(entity);
+
+        readingStatusService.updateReadingStatus(
+                idExternal,
+                request
+        );
+
+        assertEquals(
+                ReadingStatusEnum.IN_PROGRESS,
+                entity.getStatus()
+        );
+
+        assertNull(entity.getFinishedAt());
+
+        verify(readingStatusRepository).save(entity);
     }
 
     @Test
@@ -921,5 +1053,59 @@ class ReadingStatusServiceImplTest {
 
         SecurityContextHolder.getContext()
                 .setAuthentication(authentication);
+    }
+
+    @Test
+    void shouldNotRecordReadingActivityWhenCreatedWithoutProgress() {
+
+        UUID bookId = UUID.randomUUID();
+
+        UserEntity user = buildUser(
+                1L,
+                "reader@mail.com",
+                "ROLE_USER",
+                SubscriptionType.FREE
+        );
+
+        BookEntity book = BookEntity.builder()
+                .idExternal(bookId)
+                .title("Book")
+                .build();
+
+        ReadingStatusRequestDto request =
+                new ReadingStatusRequestDto(
+                        bookId,
+                        null,
+                        ReadingStatusEnum.WANT_TO_READ,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null
+                );
+
+        ReadingStatusEntity entity =
+                ReadingStatusEntity.builder()
+                        .status(ReadingStatusEnum.WANT_TO_READ)
+                        .build();
+
+        authenticateAs(user);
+
+        when(userRepository.findByIdWithSubscription(user.getId()))
+                .thenReturn(Optional.of(user));
+
+        when(bookRepository.findByIdExternal(bookId))
+                .thenReturn(Optional.of(book));
+
+        when(readingStatusMapper.toEntity(request))
+                .thenReturn(entity);
+
+        when(readingStatusRepository.save(entity))
+                .thenReturn(entity);
+
+        readingStatusService.createReadingStatus(request);
+
+        verify(readingActivityService, never())
+                .recordActivity(any(UserEntity.class));
     }
 }
