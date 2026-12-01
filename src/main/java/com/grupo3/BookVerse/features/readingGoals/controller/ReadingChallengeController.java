@@ -31,6 +31,12 @@ public class ReadingChallengeController {
 
     private final ReadingChallengeService readingChallengeService;
 
+    @GetMapping("/themes")
+    @PreAuthorize("isAuthenticated()")
+    public List<String> getAvailableThemes(@RequestParam com.grupo3.BookVerse.features.readingGoals.domain.ReadingChallengeType type) {
+        return readingChallengeService.getAvailableThemes(type);
+    }
+
     @PostMapping
     @PreAuthorize("isAuthenticated()")
     @Operation(

@@ -33,6 +33,22 @@ public class ReadingChallengeServiceImpl
     private final ReadingStatusRepository readingStatusRepository;
 
     @Override
+    @Transactional(readOnly = true)
+    public List<String> getAvailableThemes(ReadingChallengeType type) {
+        var userId = getAuthenticatedUser().getIdExternal();
+        var values = switch (type) {
+            case BOOK_CATEGORY -> readingStatusRepository.findBookCategoriesForUser(userId).stream()
+                    .flatMap(value -> java.util.Arrays.stream(value.split(","))).toList();
+            case STORY_GENRE -> readingStatusRepository.findStoryGenresForUser(userId);
+            case BOOKVERSE_STORIES -> List.<String>of();
+        };
+        var unique = new java.util.TreeMap<String, String>();
+        values.stream().filter(java.util.Objects::nonNull).map(String::strip).filter(value -> !value.isEmpty())
+                .forEach(value -> unique.putIfAbsent(value.toLowerCase(Locale.ROOT), value));
+        return List.copyOf(unique.values());
+    }
+
+    @Override
     @Transactional
     public ReadingChallengeResponseDto createChallenge(
             ReadingChallengeRequestDto requestDto
@@ -152,81 +168,11 @@ public class ReadingChallengeServiceImpl
                         .plusDays(1)
                         .atStartOfDay();
 
-        long completed =
-                calculateCompleted(
-                        challenge,
-                        startDate,
-                        endDate
-                );
+        long completed = countCompletedReadings(challenge,
+                readingStatusRepository.findFinishedReadingsByUserAndDateRange(
+                        challenge.getUser().getIdExternal(), ReadingStatusEnum.FINISHED, startDate, endDate));
 
-        long remaining =
-                Math.max(
-                        challenge.getTarget() - completed,
-                        0
-                );
-
-        double percentage =
-                Math.min(
-                        100.0,
-                        completed * 100.0
-                                / challenge.getTarget()
-                );
-
-        return new ReadingChallengeResponseDto(
-                challenge.getIdExternal(),
-                challenge.getTitle(),
-                challenge.getDescription(),
-                challenge.getChallengeType(),
-                challenge.getTarget(),
-                challenge.getTheme(),
-                challenge.getStartDate(),
-                challenge.getEndDate(),
-                completed,
-                remaining,
-                Math.round(percentage * 10.0) / 10.0,
-                completed >= challenge.getTarget()
-        );
-    }
-
-    private long calculateCompleted(
-            ReadingChallengeEntity challenge,
-            LocalDateTime startDate,
-            LocalDateTime endDate
-    ) {
-        UUID userId =
-                challenge.getUser().getIdExternal();
-
-        return switch (challenge.getChallengeType()) {
-
-            case BOOK_CATEGORY ->
-                    readingStatusRepository
-                            .countFinishedBooksByCategoryAndDateRange(
-                                    userId,
-                                    ReadingStatusEnum.FINISHED,
-                                    challenge.getTheme(),
-                                    startDate,
-                                    endDate
-                            );
-
-            case STORY_GENRE ->
-                    readingStatusRepository
-                            .countFinishedStoriesByGenreAndDateRange(
-                                    userId,
-                                    ReadingStatusEnum.FINISHED,
-                                    challenge.getTheme(),
-                                    startDate,
-                                    endDate
-                            );
-
-            case BOOKVERSE_STORIES ->
-                    readingStatusRepository
-                            .countFinishedStoriesByDateRange(
-                                    userId,
-                                    ReadingStatusEnum.FINISHED,
-                                    startDate,
-                                    endDate
-                            );
-        };
+        return buildResponse(challenge, completed);
     }
 
     private long countCompletedReadings(

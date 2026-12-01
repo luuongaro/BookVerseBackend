@@ -38,6 +38,12 @@ public interface ReadingStatusRepository extends JpaRepository<ReadingStatusEnti
 
     List<ReadingStatusEntity> findByUserIdExternal(UUID userId);
 
+    @Query("SELECT DISTINCT b.categories FROM ReadingStatusEntity r JOIN r.book b WHERE r.user.idExternal = :userId AND b.deleted = false AND b.categories IS NOT NULL")
+    List<String> findBookCategoriesForUser(@Param("userId") UUID userId);
+
+    @Query("SELECT DISTINCT s.genre FROM ReadingStatusEntity r JOIN r.story s WHERE r.user.idExternal = :userId AND s.deleted = false AND s.hidden = false AND s.moderationRemoved = false AND s.genre IS NOT NULL")
+    List<String> findStoryGenresForUser(@Param("userId") UUID userId);
+
     List<ReadingStatusEntity> findByUserIdExternalInAndBookIdExternal(
             List<UUID> userIds,
             UUID bookId

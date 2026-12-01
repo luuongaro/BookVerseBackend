@@ -864,6 +864,43 @@ class ReadingStatusServiceImplTest {
     }
 
     @Test
+    void preservesCompletionDateWhenEditingFinishedReading() {
+        UUID id = UUID.randomUUID(), bookId = UUID.randomUUID();
+        UserEntity user = buildUser(1L, "reader@mail.com", "ROLE_USER", SubscriptionType.FREE);
+        BookEntity book = BookEntity.builder().idExternal(bookId).title("Book").build();
+        var finishedAt = java.time.LocalDateTime.now().minusMonths(1);
+        ReadingStatusEntity entity = ReadingStatusEntity.builder().idExternal(id).user(user).book(book)
+                .status(ReadingStatusEnum.FINISHED).finishedAt(finishedAt).build();
+        var request = new ReadingStatusRequestDto(bookId, null, ReadingStatusEnum.FINISHED,
+                null, null, ProgressType.PERCENTAGE, 100, null);
+        authenticateAs(user);
+        when(readingStatusRepository.findByIdExternal(id)).thenReturn(Optional.of(entity));
+        when(userRepository.findByIdWithSubscription(user.getId())).thenReturn(Optional.of(user));
+        when(bookRepository.findByIdExternal(bookId)).thenReturn(Optional.of(book));
+        when(readingStatusRepository.save(entity)).thenReturn(entity);
+        readingStatusService.updateReadingStatus(id, request);
+        assertEquals(finishedAt, entity.getFinishedAt());
+    }
+
+    @Test
+    void recordsFirstReadingProgressForStreak() {
+        UUID id = UUID.randomUUID(), bookId = UUID.randomUUID();
+        UserEntity user = buildUser(1L, "reader@mail.com", "ROLE_USER", SubscriptionType.FREE);
+        BookEntity book = BookEntity.builder().idExternal(bookId).title("Book").build();
+        ReadingStatusEntity entity = ReadingStatusEntity.builder().idExternal(id).user(user).book(book)
+                .status(ReadingStatusEnum.IN_PROGRESS).build();
+        var request = new ReadingStatusRequestDto(bookId, null, ReadingStatusEnum.IN_PROGRESS,
+                null, null, ProgressType.PERCENTAGE, 20, null);
+        authenticateAs(user);
+        when(readingStatusRepository.findByIdExternal(id)).thenReturn(Optional.of(entity));
+        when(userRepository.findByIdWithSubscription(user.getId())).thenReturn(Optional.of(user));
+        when(bookRepository.findByIdExternal(bookId)).thenReturn(Optional.of(book));
+        when(readingStatusRepository.save(entity)).thenReturn(entity);
+        readingStatusService.updateReadingStatus(id, request);
+        verify(readingActivityService).recordActivity(user);
+    }
+
+    @Test
     void shouldClearFinishedAtWhenReadingIsNoLongerFinished() {
 
         UUID idExternal = UUID.randomUUID();

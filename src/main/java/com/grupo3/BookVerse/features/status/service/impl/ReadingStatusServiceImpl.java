@@ -204,6 +204,7 @@ public class ReadingStatusServiceImpl implements ReadingStatusService {
         ReadingStatusEnum previousStatus = entity.getStatus();
         ProgressType previousProgressType = entity.getProgressType();
         Integer previousProgressValue = entity.getProgressValue();
+        LocalDateTime previousFinishedAt = entity.getFinishedAt();
 
 
         boolean contentChanged =
@@ -262,7 +263,10 @@ public class ReadingStatusServiceImpl implements ReadingStatusService {
         entity.setProgressValue(requestDto.progressValue());
         entity.setProgressTotal(requestDto.progressTotal());
         entity.setStartedAt(requestDto.startedAt());
-        entity.setFinishedAt(resolveFinishedAt(requestDto));
+        entity.setFinishedAt(previousStatus == ReadingStatusEnum.FINISHED
+                && requestDto.status() == ReadingStatusEnum.FINISHED
+                && !contentChanged && requestDto.finishedAt() == null && previousFinishedAt != null
+                ? previousFinishedAt : resolveFinishedAt(requestDto));
 
         ReadingStatusEntity saved =
                 readingStatusRepository.save(entity);
@@ -801,12 +805,12 @@ public class ReadingStatusServiceImpl implements ReadingStatusService {
             return false;
         }
 
-        if (previousProgressType != updated.getProgressType()) {
-            return false;
+        if (previousProgressType == null || previousProgressValue == null) {
+            return updated.getProgressValue() > 0;
         }
 
-        if (previousProgressValue == null) {
-            return updated.getProgressValue() > 0;
+        if (previousProgressType != updated.getProgressType()) {
+            return false;
         }
 
         return updated.getProgressValue() > previousProgressValue;

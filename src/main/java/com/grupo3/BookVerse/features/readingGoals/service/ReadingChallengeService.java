@@ -8,6 +8,8 @@ import java.util.UUID;
 
 public interface ReadingChallengeService {
 
+    java.util.List<String> getAvailableThemes(com.grupo3.BookVerse.features.readingGoals.domain.ReadingChallengeType type);
+
     ReadingChallengeResponseDto createChallenge(
             ReadingChallengeRequestDto requestDto
     );
