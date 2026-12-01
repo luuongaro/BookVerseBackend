@@ -38,7 +38,7 @@ public class ReadingChallengeServiceImpl
         var userId = getAuthenticatedUser().getIdExternal();
         var values = switch (type) {
             case BOOK_CATEGORY -> readingStatusRepository.findBookCategoriesForUser(userId).stream()
-                    .flatMap(value -> java.util.Arrays.stream(value.split(","))).toList();
+                    .flatMap(value -> generalizeCategories(value).stream()).toList();
             case STORY_GENRE -> readingStatusRepository.findStoryGenresForUser(userId);
             case BOOKVERSE_STORIES -> List.<String>of();
         };
@@ -197,6 +197,102 @@ public class ReadingChallengeServiceImpl
                 )
                 .count();
     }
+
+    private static final java.util.Map<String, String> BOOK_GENRES =
+            java.util.Map.ofEntries(
+                java.util.Map.entry("fantasy", "Fantasía"),
+                java.util.Map.entry("romance", "Romance"),
+                java.util.Map.entry("science fiction", "Ciencia ficción"),
+                java.util.Map.entry("fiction", "Ficción"),
+                java.util.Map.entry("nonfiction", "No ficción"),
+                java.util.Map.entry("classics", "Clásicos"),
+                java.util.Map.entry("action & adventure", "Acción y aventura"),
+                java.util.Map.entry("mystery & detective", "Misterio"),
+                java.util.Map.entry("mystery", "Misterio"),
+                java.util.Map.entry("thrillers", "Suspenso"),
+                java.util.Map.entry("horror", "Terror"),
+                java.util.Map.entry("historical", "Histórica"),
+                java.util.Map.entry("poetry", "Poesía"),
+                java.util.Map.entry("biography & autobiography", "Biografías"),
+                java.util.Map.entry("comics & graphic novels", "Cómics y novelas gráficas"),
+                java.util.Map.entry("self-help", "Desarrollo personal"),
+                java.util.Map.entry("history", "Historia"),
+                java.util.Map.entry("young adult fiction", "Ficción juvenil"),
+                java.util.Map.entry("juvenile fiction", "Ficción infantil")
+            );
+
+    private static String genreKey(String value) {
+        return java.text.Normalizer.normalize(
+                value.strip().toLowerCase(Locale.ROOT),
+                java.text.Normalizer.Form.NFD
+        ).replaceAll("\\p{M}", "");
+    }
+
+    private java.util.Set<String> generalizeCategories(String categories) {
+        var result = new java.util.TreeSet<String>(
+                String.CASE_INSENSITIVE_ORDER);
+
+        if (categories == null || categories.isBlank()) {
+            return result;
+        }
+
+        for (String category : categories.split(",")) {
+            boolean matched = false;
+
+            for (String segment : category.split("/")) {
+                String key = genreKey(segment);
+
+                if (key.equals("fiction") ||
+                    key.equals("general")) {
+                    continue;
+                }
+
+                String genre = BOOK_GENRES.get(key);
+
+                if (genre != null) {
+                    result.add(genre);
+                    matched = true;
+                }
+            }
+
+            if (!matched) {
+                String[] parts = category.split("/");
+                String root = parts[0].strip();
+
+                if (!root.isBlank() &&
+                    !root.equalsIgnoreCase("General")) {
+                    result.add(
+                        BOOK_GENRES.getOrDefault(
+                            genreKey(root), root));
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private boolean matchesBookCategory(
+            String categories, String theme) {
+
+        if (categories == null || theme == null ||
+            theme.isBlank()) {
+            return false;
+        }
+
+        String key = genreKey(theme);
+
+        boolean generalized = generalizeCategories(categories)
+                .stream()
+                .anyMatch(genre -> genreKey(genre).equals(key));
+
+        if (generalized) {
+            return true;
+        }
+
+        // Preserve compatibility with existing challenges.
+        return genreKey(categories).contains(key);
+    }
+
     private boolean matchesChallenge(
             ReadingChallengeEntity challenge,
             ReadingStatusEntity readingStatus
@@ -205,13 +301,9 @@ public class ReadingChallengeServiceImpl
 
             case BOOK_CATEGORY ->
                     readingStatus.getBook() != null
-                            && readingStatus.getBook().getCategories() != null
-                            && readingStatus.getBook()
-                            .getCategories()
-                            .toLowerCase(Locale.ROOT)
-                            .contains(
-                                    challenge.getTheme()
-                                            .toLowerCase(Locale.ROOT)
+                            && matchesBookCategory(
+                                readingStatus.getBook().getCategories(),
+                                challenge.getTheme()
                             );
 
             case STORY_GENRE ->

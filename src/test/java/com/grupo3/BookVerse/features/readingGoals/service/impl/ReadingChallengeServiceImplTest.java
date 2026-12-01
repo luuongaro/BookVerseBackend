@@ -35,7 +35,50 @@ class ReadingChallengeServiceImplTest {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null));
         when(readings.findBookCategoriesForUser(user.getIdExternal()))
                 .thenReturn(List.of("Fiction / Fantasy, Romance", "romance", "  Mystery  "));
-        assertEquals(List.of("Fiction / Fantasy", "Mystery", "Romance"), service.getAvailableThemes(ReadingChallengeType.BOOK_CATEGORY));
+        assertEquals(List.of("Fantasía", "Misterio", "Romance"), service.getAvailableThemes(ReadingChallengeType.BOOK_CATEGORY));
+    }
+
+
+    @Test
+    void generalizesGoogleBooksCategoriesWithoutDuplicates() {
+        var user = UserEntity.builder()
+                .idExternal(UUID.randomUUID()).build();
+
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(user, null));
+
+        when(readings.findBookCategoriesForUser(user.getIdExternal()))
+                .thenReturn(List.of(
+                    "Fiction / Fantasy / Epic",
+                    "Fiction / Fantasy / Urban",
+                    "Fiction / Fantasy / Romance",
+                    "Fiction / Romance / Fantasy",
+                    "Fiction / Romance / Contemporary",
+                    "Fiction / Classics",
+                    "Fiction / Science Fiction / General"
+                ));
+
+        assertEquals(
+                List.of("Ciencia ficción", "Clásicos", "Fantasía", "Romance"),
+                service.getAvailableThemes(ReadingChallengeType.BOOK_CATEGORY)
+        );
+    }
+
+    @Test
+    void preservesBookVerseStoryGenres() {
+        var user = UserEntity.builder()
+                .idExternal(UUID.randomUUID()).build();
+
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(user, null));
+
+        when(readings.findStoryGenresForUser(user.getIdExternal()))
+                .thenReturn(List.of("Fantasía", "Romance", "Terror"));
+
+        assertEquals(
+                List.of("Fantasía", "Romance", "Terror"),
+                service.getAvailableThemes(ReadingChallengeType.STORY_GENRE)
+        );
     }
 
     @Test void listAndDetailCountTheSameMatchingFinishedBooksInTheDateRange() {
@@ -44,6 +87,27 @@ class ReadingChallengeServiceImplTest {
         var start = LocalDate.of(2026, 1, 1); var end = LocalDate.of(2026, 12, 31);
         var challenge = ReadingChallengeEntity.builder().idExternal(UUID.randomUUID()).user(user).title("Fantasy")
                 .challengeType(ReadingChallengeType.BOOK_CATEGORY).theme("fantasy").target(2).startDate(start).endDate(end).build();
+        var reading = ReadingStatusEntity.builder().book(BookEntity.builder().categories("Fiction / Fantasy").build())
+                .finishedAt(start.plusDays(3).atStartOfDay()).build();
+        var other = ReadingStatusEntity.builder().book(BookEntity.builder().categories("Romance").build())
+                .finishedAt(start.plusDays(3).atStartOfDay()).build();
+        when(challenges.findByUserIdExternalOrderByStartDateDesc(user.getIdExternal())).thenReturn(List.of(challenge));
+        when(challenges.findByIdExternalAndUserIdExternal(challenge.getIdExternal(), user.getIdExternal())).thenReturn(Optional.of(challenge));
+        when(readings.findFinishedReadingsByUserAndDateRange(user.getIdExternal(), ReadingStatusEnum.FINISHED,
+                start.atStartOfDay(), end.plusDays(1).atStartOfDay())).thenReturn(List.of(reading, other));
+        var list = service.getMyChallenges().getFirst();
+        var detail = service.getChallenge(challenge.getIdExternal());
+        assertEquals(1, list.completed());
+        assertEquals(list.completed(), detail.completed());
+        assertEquals(50.0, detail.percentage());
+    }
+
+    @Test void countsEnglishBookCategoriesForSpanishChallenge() {
+        var user = UserEntity.builder().idExternal(UUID.randomUUID()).build();
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null));
+        var start = LocalDate.of(2026, 1, 1); var end = LocalDate.of(2026, 12, 31);
+        var challenge = ReadingChallengeEntity.builder().idExternal(UUID.randomUUID()).user(user).title("Fantasy")
+                .challengeType(ReadingChallengeType.BOOK_CATEGORY).theme("Fantasía").target(2).startDate(start).endDate(end).build();
         var reading = ReadingStatusEntity.builder().book(BookEntity.builder().categories("Fiction / Fantasy").build())
                 .finishedAt(start.plusDays(3).atStartOfDay()).build();
         var other = ReadingStatusEntity.builder().book(BookEntity.builder().categories("Romance").build())
