@@ -17,6 +17,8 @@ class NotificationIndicatorControllerTest {
         jdbc.execute("DROP ALL OBJECTS");
         jdbc.execute("CREATE TABLE friendships (user_low_id BIGINT, user_high_id BIGINT, requester_id BIGINT, status VARCHAR)");
         jdbc.execute("CREATE TABLE reading_groups (id BIGINT, created_by_user_id BIGINT, is_active BOOLEAN)");
+        jdbc.execute("CREATE TABLE group_reading_cycles (id BIGINT, status VARCHAR)");
+        jdbc.execute("CREATE TABLE group_goals (group_id BIGINT, reading_cycle_id BIGINT, status VARCHAR, target_date DATE)");
         jdbc.execute("CREATE TABLE group_membership_requests (group_id BIGINT, target_user_id BIGINT, type VARCHAR, status VARCHAR)");
         jdbc.execute("CREATE TABLE stories (id BIGINT, is_deleted BOOLEAN, is_hidden BOOLEAN, moderation_removed BOOLEAN)");
         jdbc.execute("CREATE TABLE chapters (id BIGINT, story_id BIGINT, is_published BOOLEAN, is_deleted BOOLEAN)");
@@ -46,5 +48,22 @@ class NotificationIndicatorControllerTest {
         assertFalse(controller.pending(user).chapters());
         jdbc.update("UPDATE chapter_notifications SET is_read = false WHERE user_id = 1 AND chapter_id = 1");
         assertTrue(controller.pending(user).chapters());
+    }
+
+    @Test void overdueGoalsRequireActiveGoalCycleAndGroupOwnedByCurrentUser() {
+        jdbc.update("INSERT INTO reading_groups VALUES (1, 1, true), (2, 1, false), (3, 2, true)");
+        jdbc.update("INSERT INTO group_reading_cycles VALUES (1, 'ACTIVE'), (2, 'PLANNED')");
+        jdbc.update("""
+                INSERT INTO group_goals VALUES
+                (1, 1, 'ACTIVE', CURRENT_DATE),
+                (1, 1, 'COMPLETED', CURRENT_DATE - 1),
+                (1, 2, 'ACTIVE', CURRENT_DATE - 1),
+                (2, 1, 'ACTIVE', CURRENT_DATE - 1),
+                (3, 1, 'ACTIVE', CURRENT_DATE - 1)
+                """);
+        assertFalse(controller.pending(user).overdueGoals());
+
+        jdbc.update("INSERT INTO group_goals VALUES (1, 1, 'ACTIVE', CURRENT_DATE - 1)");
+        assertTrue(controller.pending(user).overdueGoals());
     }
 }
