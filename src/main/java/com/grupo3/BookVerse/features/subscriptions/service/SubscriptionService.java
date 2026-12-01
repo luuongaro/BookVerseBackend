@@ -32,5 +32,12 @@ public interface SubscriptionService {
             SubscriptionType subscriptionType
     );
 
-    UserSubscriptionResponseDto synchronizeAuthenticatedUserPremiumSubscription();
+    UserSubscriptionResponseDto
+    synchronizeAuthenticatedUserPremiumSubscription();
+
+    void processMercadoPagoSubscriptionNotification(
+            String providerSubscriptionId
+    );
+
+
 }

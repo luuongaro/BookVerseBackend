@@ -513,6 +513,47 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         return toUserSubscriptionResponse(userSubscription);
     }
 
+    @Override
+    @Transactional
+    public void processMercadoPagoSubscriptionNotification(
+            String providerSubscriptionId
+    ) {
+        UserSubscriptionEntity userSubscription =
+                userSubscriptionRepository
+                        .findByProviderSubscriptionId(providerSubscriptionId)
+                        .orElseThrow(
+                                () -> new ResourceNotFoundException(
+                                        "User subscription not found"
+                                )
+                        );
+
+        MercadoPagoSubscriptionResponseDto providerSubscription =
+                mercadoPagoSubscriptionService.getSubscription(
+                        providerSubscriptionId
+                );
+
+        validateExternalReference(
+                userSubscription,
+                providerSubscription.externalReference()
+        );
+
+        UserSubscriptionStatus newStatus =
+                mapProviderSubscriptionStatus(
+                        providerSubscription.status()
+                );
+
+        userSubscription.setStatus(newStatus);
+
+        applySubscriptionPlan(
+                userSubscription.getUser(),
+                userSubscription.getSubscription(),
+                newStatus
+        );
+
+        userSubscriptionRepository.save(userSubscription);
+        userRepository.save(userSubscription.getUser());
+    }
+
     private void validateExternalReference(
             UserSubscriptionEntity userSubscription,
             String externalReference

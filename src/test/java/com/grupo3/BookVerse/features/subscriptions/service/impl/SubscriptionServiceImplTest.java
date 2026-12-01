@@ -275,6 +275,76 @@ class SubscriptionServiceImplTest {
         );
     }
 
+    @Test
+    void processMercadoPagoSubscriptionNotification_shouldActivateAuthorizedSubscription() {
+        UUID userSubscriptionId = UUID.randomUUID();
+        String providerSubscriptionId = "provider-subscription-id";
+
+        UserSubscriptionEntity userSubscription =
+                UserSubscriptionEntity.builder()
+                        .idExternal(userSubscriptionId)
+                        .user(user)
+                        .subscription(subscription)
+                        .provider("MERCADO_PAGO")
+                        .providerSubscriptionId(providerSubscriptionId)
+                        .status(UserSubscriptionStatus.PENDING)
+                        .build();
+
+        when(userSubscriptionRepository.findByProviderSubscriptionId(
+                providerSubscriptionId
+        )).thenReturn(Optional.of(userSubscription));
+
+        when(mercadoPagoSubscriptionService.getSubscription(
+                providerSubscriptionId
+        )).thenReturn(
+                new MercadoPagoSubscriptionResponseDto(
+                        providerSubscriptionId,
+                        userSubscriptionId.toString(),
+                        "authorized",
+                        null
+                )
+        );
+
+        subscriptionService.processMercadoPagoSubscriptionNotification(
+                providerSubscriptionId
+        );
+
+        assertEquals(
+                UserSubscriptionStatus.ACTIVE,
+                userSubscription.getStatus()
+        );
+
+        assertSame(
+                subscription,
+                user.getSubscription()
+        );
+
+        verify(userSubscriptionRepository)
+                .save(userSubscription);
+
+        verify(userRepository)
+                .save(user);
+    }
+    @Test
+    void processMercadoPagoSubscriptionNotification_shouldThrow_whenSubscriptionNotFound() {
+        String providerSubscriptionId = "unknown-subscription-id";
+
+        when(userSubscriptionRepository.findByProviderSubscriptionId(
+                providerSubscriptionId
+        )).thenReturn(Optional.empty());
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> subscriptionService
+                        .processMercadoPagoSubscriptionNotification(
+                                providerSubscriptionId
+                        )
+        );
+
+        verifyNoInteractions(mercadoPagoSubscriptionService);
+        verify(userRepository, never()).save(any());
+    }
+
     private UserSubscriptionEntity mockPendingSubscription(String providerStatus, String checkoutUrl) {
         UUID userId = UUID.randomUUID();
         UUID pendingSubscriptionId = UUID.randomUUID();
