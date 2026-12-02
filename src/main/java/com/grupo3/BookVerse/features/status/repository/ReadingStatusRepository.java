@@ -38,6 +38,13 @@ public interface ReadingStatusRepository extends JpaRepository<ReadingStatusEnti
 
     List<ReadingStatusEntity> findByUserIdExternal(UUID userId);
 
+    @Query("SELECT COUNT(r) FROM ReadingStatusEntity r JOIN r.story s WHERE r.user.idExternal = :userId AND s.deleted = false AND s.hidden = false AND s.moderationRemoved = false")
+    long countAvailableStoriesForUser(@Param("userId") UUID userId);
+
+    @Query("SELECT COUNT(r) FROM ReadingStatusEntity r JOIN r.story s WHERE r.user.idExternal = :userId AND r.status = :status AND r.finishedAt >= :startDate AND r.finishedAt < :endDate AND s.deleted = false AND s.hidden = false AND s.moderationRemoved = false")
+    long countCompletedStoriesForGoal(@Param("userId") UUID userId, @Param("status") ReadingStatusEnum status,
+            @Param("startDate") java.time.LocalDateTime startDate, @Param("endDate") java.time.LocalDateTime endDate);
+
     @Query("SELECT DISTINCT b.categories FROM ReadingStatusEntity r JOIN r.book b WHERE r.user.idExternal = :userId AND b.deleted = false AND b.categories IS NOT NULL")
     List<String> findBookCategoriesForUser(@Param("userId") UUID userId);
 
@@ -146,8 +153,9 @@ public interface ReadingStatusRepository extends JpaRepository<ReadingStatusEnti
     @Query("""
         SELECT COUNT(rs)
         FROM ReadingStatusEntity rs
+        JOIN rs.book b
         WHERE rs.user.idExternal = :userId
-          AND rs.book IS NOT NULL
+          AND b.deleted = false
           AND rs.status = :status
           AND rs.finishedAt >= :startDate
           AND rs.finishedAt < :endDate
@@ -219,8 +227,9 @@ public interface ReadingStatusRepository extends JpaRepository<ReadingStatusEnti
     @Query("""
         SELECT YEAR(rs.finishedAt), COUNT(rs)
         FROM ReadingStatusEntity rs
+        JOIN rs.book b
         WHERE rs.user.idExternal = :userId
-          AND rs.book IS NOT NULL
+          AND b.deleted = false
           AND rs.status = :status
           AND rs.finishedAt IS NOT NULL
         GROUP BY YEAR(rs.finishedAt)

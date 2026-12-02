@@ -2,6 +2,7 @@ package com.grupo3.BookVerse.features.readingGoals.service.impl;
 
 import com.grupo3.BookVerse.common.exception.BadRequestException;
 import com.grupo3.BookVerse.features.books.domain.BookEntity;
+import com.grupo3.BookVerse.features.readingGoals.domain.ReadingGoalEntity;
 import com.grupo3.BookVerse.features.readingGoals.repository.ReadingGoalRepository;
 import com.grupo3.BookVerse.features.status.domain.ReadingStatusEntity;
 import com.grupo3.BookVerse.features.status.domain.ReadingStatusEnum;
@@ -41,6 +42,41 @@ class ReadingGoalServiceImplTest {
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void annualGoalSubtractsCompletedBooksAndMatchesTheList() {
+        UUID userId = UUID.randomUUID();
+        UserEntity user = UserEntity.builder().idExternal(userId).build();
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null));
+        ReadingGoalEntity goal = ReadingGoalEntity.builder().user(user).year(2026).targetBooks(20).build();
+        when(readingGoalRepository.findByUserIdExternalAndYear(userId, 2026)).thenReturn(java.util.Optional.of(goal));
+        when(readingGoalRepository.findByUserIdExternalOrderByYearDesc(userId)).thenReturn(List.of(goal));
+        when(readingStatusRepository.countFinishedBooksByUserAndDateRange(userId, ReadingStatusEnum.FINISHED,
+                LocalDateTime.of(2026, 1, 1, 0, 0), LocalDateTime.of(2027, 1, 1, 0, 0))).thenReturn(2L);
+        when(readingStatusRepository.countFinishedBooksByUserGroupedByYear(userId, ReadingStatusEnum.FINISHED))
+                .thenReturn(java.util.Collections.singletonList(new Object[]{2026, 2L}));
+        var detail = readingGoalService.getGoalByYear(2026);
+        var list = readingGoalService.getMyGoals().getFirst();
+        assertEquals(2, detail.completedBooks());
+        assertEquals(18, detail.remainingBooks());
+        assertEquals(10.0, detail.percentage());
+        assertEquals(detail, list);
+    }
+
+    @Test
+    void goalNeverShowsNegativeRemainingWhenExceeded() {
+        UUID userId = UUID.randomUUID();
+        UserEntity user = UserEntity.builder().idExternal(userId).build();
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null));
+        ReadingGoalEntity goal = ReadingGoalEntity.builder().user(user).year(2026).targetBooks(2).build();
+        when(readingGoalRepository.findByUserIdExternalAndYear(userId, 2026)).thenReturn(java.util.Optional.of(goal));
+        when(readingStatusRepository.countFinishedBooksByUserAndDateRange(userId, ReadingStatusEnum.FINISHED,
+                LocalDateTime.of(2026, 1, 1, 0, 0), LocalDateTime.of(2027, 1, 1, 0, 0))).thenReturn(3L);
+        var result = readingGoalService.getGoalByYear(2026);
+        assertEquals(3, result.completedBooks());
+        assertEquals(0, result.remainingBooks());
+        assertEquals(100.0, result.percentage());
     }
 
     @Test

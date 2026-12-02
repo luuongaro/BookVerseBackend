@@ -214,37 +214,7 @@ public class ReadingGoalServiceImpl implements ReadingGoalService {
                                 endDate
                         );
 
-        long remaining =
-                Math.max(
-                        goal.getTargetBooks() - completed,
-                        0
-                );
-
-        double percentage =
-                Math.min(
-                        100.0,
-                        completed * 100.0 / goal.getTargetBooks()
-                );
-
-        long expectedByToday =
-                calculateExpectedByToday(
-                        goal.getYear(),
-                        goal.getTargetBooks()
-                );
-
-        long difference =
-                completed - expectedByToday;
-
-        return new ReadingGoalResponseDto(
-                goal.getIdExternal(),
-                goal.getYear(),
-                goal.getTargetBooks(),
-                completed,
-                remaining,
-                Math.round(percentage * 10.0) / 10.0,
-                expectedByToday,
-                difference
-        );
+        return buildResponse(goal, completed);
     }
 
     private ReadingGoalResponseDto buildResponse(
