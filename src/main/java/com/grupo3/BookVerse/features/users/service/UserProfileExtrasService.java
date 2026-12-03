@@ -4,6 +4,7 @@ import com.grupo3.BookVerse.common.exception.ResourceNotFoundException;
 import com.grupo3.BookVerse.features.books.dto.BookResponseDto;
 import com.grupo3.BookVerse.features.books.mapper.BookMapper;
 import com.grupo3.BookVerse.features.books.repository.BookRepository;
+import com.grupo3.BookVerse.features.groups.groupMember.domain.GroupMemberStatus;
 import com.grupo3.BookVerse.features.groups.groupMember.repository.GroupMemberRepository;
 import com.grupo3.BookVerse.features.reviews.dto.ReviewResponseDto;
 import com.grupo3.BookVerse.features.reviews.services.ReviewService;
@@ -37,6 +38,30 @@ public class UserProfileExtrasService {
     private final FavoriteBookRepository favoriteBooks;
     private final BookMapper bookMapper;
     private final BookRepository books;
+
+    public List<ProfileGroupDto> publicGroups(UUID userId) {
+        activeUser(userId);
+
+        return members
+                .findByUserIdExternalAndStatus(userId, GroupMemberStatus.ACTIVE)
+                .stream()
+                .filter(membership ->
+                        Boolean.TRUE.equals(membership.getGroup().getIsActive()))
+                .map(membership -> {
+                    UUID groupId = membership.getGroup().getIdExternal();
+                    long memberCount = members.countByGroupIdExternalAndStatus(
+                            groupId,
+                            GroupMemberStatus.ACTIVE
+                    );
+
+                    return new ProfileGroupDto(
+                            groupId,
+                            membership.getGroup().getName(),
+                            memberCount
+                    );
+                })
+                .toList();
+    }
 
     public ProfileActivityDto activity(UUID userId) {
         var user = activeUser(userId);
