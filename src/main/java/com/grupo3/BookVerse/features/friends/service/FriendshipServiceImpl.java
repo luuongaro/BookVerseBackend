@@ -151,14 +151,13 @@ public class FriendshipServiceImpl {
     public List<FriendshipDto> friends() {
         UserEntity me = current();
 
-        return friendships.findForUser(
+        return friendships.findActiveFriendsForUser(
                         me.getId(),
-                        FriendshipEntity.Status.ACCEPTED
+                        FriendshipEntity.Status.ACCEPTED,
+                        UserStatus.ACTIVE
                 )
                 .stream()
-                .map(friendship ->
-                        dto(friendship, me)
-                )
+                .map(friendship -> dto(friendship, me))
                 .toList();
     }
 

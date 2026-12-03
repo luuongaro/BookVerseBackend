@@ -1,6 +1,7 @@
 package com.grupo3.BookVerse.features.friends.repository;
 
 import com.grupo3.BookVerse.features.friends.domain.FriendshipEntity;
+import com.grupo3.BookVerse.features.users.domain.UserStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -59,5 +60,23 @@ public interface FriendshipRepository
     List<FriendshipEntity> findForUser(
             @Param("userId") Long userId,
             @Param("status") FriendshipEntity.Status status
+    );
+
+    @Query("""
+            SELECT f
+            FROM FriendshipEntity f
+            WHERE f.status = :status
+              AND (
+                    (f.userLow.id = :userId
+                        AND f.userHigh.status = :activeStatus)
+                    OR
+                    (f.userHigh.id = :userId
+                        AND f.userLow.status = :activeStatus)
+              )
+            """)
+    List<FriendshipEntity> findActiveFriendsForUser(
+            @Param("userId") Long userId,
+            @Param("status") FriendshipEntity.Status status,
+            @Param("activeStatus") UserStatus activeStatus
     );
 }
