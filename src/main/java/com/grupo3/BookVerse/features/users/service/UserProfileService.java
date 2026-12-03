@@ -45,8 +45,13 @@ public class UserProfileService {
         UserEntity user = findActiveUser(id);
         return storyRepository.findByAuthorIdAndDeletedFalseAndHiddenFalseOrderByCreatedAtDescIdDesc(
                 user.getId(), pageable
-        ).map(story -> new UserProfileStoryDto(story.getIdExternal(), story.getTitle(),
-                story.getDescription(), story.getAccessType()));
+        ).map(story -> new UserProfileStoryDto(
+                story.getIdExternal(),
+                story.getTitle(),
+                story.getAuthor().getProfileUsername(),
+                story.getDescription(),
+                story.getAccessType()
+        ));
     }
 
     private UserEntity findActiveUser(UUID id) {

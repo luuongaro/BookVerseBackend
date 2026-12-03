@@ -95,7 +95,13 @@ public class UserProfileExtrasService {
         activeUser(userId);
         return favorites.findVisibleFavorites(userId, pageable).map(favorite -> {
             var story = favorite.getStory();
-            return new UserProfileStoryDto(story.getIdExternal(), story.getTitle(), story.getDescription(), story.getAccessType());
+            return new UserProfileStoryDto(
+                    story.getIdExternal(),
+                    story.getTitle(),
+                    story.getAuthor().getProfileUsername(),
+                    story.getDescription(),
+                    story.getAccessType()
+            );
         });
     }
 
