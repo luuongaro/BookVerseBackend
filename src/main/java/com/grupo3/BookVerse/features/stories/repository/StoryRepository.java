@@ -5,6 +5,7 @@ import com.grupo3.BookVerse.features.stories.domain.StoryEntity;
 import com.grupo3.BookVerse.features.friends.domain.FriendshipEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -51,6 +52,7 @@ public interface StoryRepository extends JpaRepository<StoryEntity, Long> {
 
     Page<StoryEntity> findByAuthorIdAndDeletedFalseOrderByCreatedAtDesc(Long authorId, Pageable pageable);
 
+    @EntityGraph(attributePaths = "author")
     Page<StoryEntity> findByAuthorIdAndDeletedFalseAndHiddenFalseOrderByCreatedAtDescIdDesc(Long authorId, Pageable pageable);
 
     long countByAuthorIdAndDeletedFalse(Long authorId);

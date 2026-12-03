@@ -13,7 +13,9 @@ public interface FavoriteStoryRepository extends JpaRepository<FavoriteStoryEnti
     Optional<FavoriteStoryEntity> findByUserIdExternalAndStoryIdExternal(UUID userId, UUID storyId);
 
     @Query(value = """
-            SELECT f FROM FavoriteStoryEntity f JOIN FETCH f.story s
+            SELECT f FROM FavoriteStoryEntity f
+            JOIN FETCH f.story s
+            JOIN FETCH s.author
             WHERE f.user.idExternal = :userId AND s.deleted = false AND s.hidden = false
             ORDER BY f.createdAt DESC, f.id DESC
             """, countQuery = """
