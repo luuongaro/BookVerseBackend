@@ -26,6 +26,11 @@ public class UserProfileExtrasController {
     @GetMapping("/{id}/activity")
     public ProfileActivityDto activity(@PathVariable UUID id) { return service.activity(id); }
 
+    @GetMapping("/{id}/groups")
+    public List<ProfileGroupDto> groups(@PathVariable UUID id) {
+        return service.publicGroups(id);
+    }
+
     @GetMapping("/{id}/library")
     public Page<PublicLibraryItemDto> library(@PathVariable UUID id,
             @RequestParam(defaultValue = "FINISHED") String category,
