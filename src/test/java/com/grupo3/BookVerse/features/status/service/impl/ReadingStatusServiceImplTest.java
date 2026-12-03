@@ -7,6 +7,7 @@ import com.grupo3.BookVerse.features.books.repository.BookRepository;
 import com.grupo3.BookVerse.features.chapters.repository.ChapterRepository;
 import com.grupo3.BookVerse.features.groups.groupReadingParticipant.service.GroupReadingParticipantService;
 import com.grupo3.BookVerse.features.readingGoals.service.ReadingActivityService;
+import com.grupo3.BookVerse.features.readingGoals.repository.ReadingCompletionRepository;
 import com.grupo3.BookVerse.features.roles.domain.RoleEntity;
 import com.grupo3.BookVerse.features.status.domain.ProgressType;
 import com.grupo3.BookVerse.features.status.domain.ReadingStatusEntity;
@@ -23,6 +24,7 @@ import com.grupo3.BookVerse.features.subscriptions.domain.SubscriptionType;
 import com.grupo3.BookVerse.features.users.domain.UserEntity;
 import com.grupo3.BookVerse.features.users.repository.UserRepository;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -68,8 +70,17 @@ class ReadingStatusServiceImplTest {
     @Mock
     private ReadingActivityService readingActivityService;
 
+    @Mock
+    private ReadingCompletionRepository completionRepository;
+
     @InjectMocks
     private ReadingStatusServiceImpl readingStatusService;
+
+    @BeforeEach
+    void useSameStatusLookupForUpdates() {
+        lenient().when(readingStatusRepository.findByIdExternalForUpdate(any(UUID.class)))
+                .thenAnswer(invocation -> readingStatusRepository.findByIdExternal(invocation.getArgument(0)));
+    }
 
     @AfterEach
     void tearDown() {
@@ -880,6 +891,51 @@ class ReadingStatusServiceImplTest {
         when(readingStatusRepository.save(entity)).thenReturn(entity);
         readingStatusService.updateReadingStatus(id, request);
         assertEquals(finishedAt, entity.getFinishedAt());
+    }
+
+    @Test
+    void rereadingPreservesFirstCompletionAndRecordsAnotherOnlyWhenFinishedAgain() {
+        UUID id = UUID.randomUUID(), bookId = UUID.randomUUID();
+        UserEntity user = buildUser(1L, "reader@mail.com", "ROLE_USER", SubscriptionType.FREE);
+        BookEntity book = BookEntity.builder().idExternal(bookId).title("Book").build();
+        ReadingStatusEntity entity = ReadingStatusEntity.builder().idExternal(id).user(user).book(book)
+                .status(ReadingStatusEnum.IN_PROGRESS).build();
+        authenticateAs(user);
+        when(readingStatusRepository.findByIdExternal(id)).thenReturn(Optional.of(entity));
+        when(userRepository.findByIdWithSubscription(user.getId())).thenReturn(Optional.of(user));
+        when(bookRepository.findByIdExternal(bookId)).thenReturn(Optional.of(book));
+        when(readingStatusRepository.save(entity)).thenReturn(entity);
+        var finished = new ReadingStatusRequestDto(bookId, null, ReadingStatusEnum.FINISHED, null, null, ProgressType.PERCENTAGE, 100, null);
+        var rereading = new ReadingStatusRequestDto(bookId, null, ReadingStatusEnum.RE_READING, null, null, ProgressType.PERCENTAGE, 10, null);
+        readingStatusService.updateReadingStatus(id, finished);
+        readingStatusService.updateReadingStatus(id, finished);
+        verify(completionRepository, times(1)).save(any());
+        readingStatusService.updateReadingStatus(id, rereading);
+        verify(completionRepository, times(1)).save(any());
+        readingStatusService.updateReadingStatus(id, finished);
+        verify(completionRepository, times(2)).save(any());
+        verify(completionRepository, never()).delete(any());
+    }
+
+    @Test
+    void correctingFinishedDateUpdatesTheExistingCompletionWithoutAddingOne() {
+        UUID id = UUID.randomUUID(), bookId = UUID.randomUUID();
+        UserEntity user = buildUser(1L, "reader@mail.com", "ROLE_USER", SubscriptionType.FREE);
+        BookEntity book = BookEntity.builder().idExternal(bookId).title("Book").build();
+        var oldDate = java.time.LocalDateTime.now().minusDays(5);
+        var newDate = oldDate.minusDays(2);
+        ReadingStatusEntity entity = ReadingStatusEntity.builder().idExternal(id).user(user).book(book)
+                .status(ReadingStatusEnum.FINISHED).finishedAt(oldDate).build();
+        var completion = com.grupo3.BookVerse.features.readingGoals.domain.ReadingCompletionEntity.builder().user(user).book(book).finishedAt(oldDate).build();
+        authenticateAs(user);
+        when(readingStatusRepository.findByIdExternal(id)).thenReturn(Optional.of(entity));
+        when(userRepository.findByIdWithSubscription(user.getId())).thenReturn(Optional.of(user));
+        when(bookRepository.findByIdExternal(bookId)).thenReturn(Optional.of(book));
+        when(readingStatusRepository.save(entity)).thenReturn(entity);
+        when(completionRepository.findFirstByUserIdExternalAndBookIdExternalAndFinishedAtOrderByIdDesc(user.getIdExternal(), bookId, oldDate)).thenReturn(Optional.of(completion));
+        readingStatusService.updateReadingStatus(id, new ReadingStatusRequestDto(bookId, null, ReadingStatusEnum.FINISHED, null, newDate, ProgressType.PERCENTAGE, 100, null));
+        assertEquals(newDate, completion.getFinishedAt());
+        verify(completionRepository, never()).save(any());
     }
 
     @Test

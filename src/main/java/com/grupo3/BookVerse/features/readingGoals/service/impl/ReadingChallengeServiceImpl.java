@@ -8,7 +8,8 @@ import com.grupo3.BookVerse.features.readingGoals.dto.ReadingChallengeRequestDto
 import com.grupo3.BookVerse.features.readingGoals.dto.ReadingChallengeResponseDto;
 import com.grupo3.BookVerse.features.readingGoals.repository.ReadingChallengeRepository;
 import com.grupo3.BookVerse.features.readingGoals.service.ReadingChallengeService;
-import com.grupo3.BookVerse.features.status.domain.ReadingStatusEntity;
+import com.grupo3.BookVerse.features.readingGoals.domain.ReadingCompletionEntity;
+import com.grupo3.BookVerse.features.readingGoals.repository.ReadingCompletionRepository;
 import com.grupo3.BookVerse.features.status.domain.ReadingStatusEnum;
 import com.grupo3.BookVerse.features.status.repository.ReadingStatusRepository;
 import com.grupo3.BookVerse.features.users.domain.UserEntity;
@@ -31,6 +32,7 @@ public class ReadingChallengeServiceImpl
 
     private final ReadingChallengeRepository readingChallengeRepository;
     private final ReadingStatusRepository readingStatusRepository;
+    private final ReadingCompletionRepository completionRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -105,11 +107,10 @@ public class ReadingChallengeServiceImpl
                         .max(LocalDate::compareTo)
                         .orElseThrow();
 
-        List<ReadingStatusEntity> finishedReadings =
-                readingStatusRepository
-                        .findFinishedReadingsByUserAndDateRange(
+        List<ReadingCompletionEntity> finishedReadings =
+                completionRepository
+                        .findVisibleCompletions(
                                 user.getIdExternal(),
-                                ReadingStatusEnum.FINISHED,
                                 earliestStartDate.atStartOfDay(),
                                 latestEndDate.plusDays(1).atStartOfDay()
                         );
@@ -169,15 +170,15 @@ public class ReadingChallengeServiceImpl
                         .atStartOfDay();
 
         long completed = countCompletedReadings(challenge,
-                readingStatusRepository.findFinishedReadingsByUserAndDateRange(
-                        challenge.getUser().getIdExternal(), ReadingStatusEnum.FINISHED, startDate, endDate));
+                completionRepository.findVisibleCompletions(
+                        challenge.getUser().getIdExternal(), startDate, endDate));
 
         return buildResponse(challenge, completed);
     }
 
     private long countCompletedReadings(
             ReadingChallengeEntity challenge,
-            List<ReadingStatusEntity> finishedReadings
+            List<ReadingCompletionEntity> finishedReadings
     ) {
         return finishedReadings.stream()
                 .filter(readingStatus ->
@@ -295,7 +296,7 @@ public class ReadingChallengeServiceImpl
 
     private boolean matchesChallenge(
             ReadingChallengeEntity challenge,
-            ReadingStatusEntity readingStatus
+            ReadingCompletionEntity readingStatus
     ) {
         return switch (challenge.getChallengeType()) {
 

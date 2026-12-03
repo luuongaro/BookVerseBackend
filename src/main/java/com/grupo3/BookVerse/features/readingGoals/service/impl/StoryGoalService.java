@@ -4,6 +4,7 @@ import com.grupo3.BookVerse.common.exception.BadRequestException;
 import com.grupo3.BookVerse.features.readingGoals.domain.StoryGoalEntity;
 import com.grupo3.BookVerse.features.readingGoals.dto.StoryGoalDto;
 import com.grupo3.BookVerse.features.readingGoals.repository.StoryGoalRepository;
+import com.grupo3.BookVerse.features.readingGoals.repository.ReadingCompletionRepository;
 import com.grupo3.BookVerse.features.status.domain.ReadingStatusEnum;
 import com.grupo3.BookVerse.features.status.repository.ReadingStatusRepository;
 import com.grupo3.BookVerse.features.users.domain.UserEntity;
@@ -18,6 +19,7 @@ import java.time.LocalDate;
 public class StoryGoalService {
     private final StoryGoalRepository goals;
     private final ReadingStatusRepository readings;
+    private final ReadingCompletionRepository completions;
 
     @Transactional(readOnly = true)
     public StoryGoalDto get(int year) {
@@ -44,7 +46,7 @@ public class StoryGoalService {
     private StoryGoalDto response(UserEntity user, int year, boolean eligible, StoryGoalEntity goal) {
         if (goal == null) return new StoryGoalDto(eligible, year, null, 0, 0, 0);
         var start = LocalDate.of(year, 1, 1).atStartOfDay();
-        long completed = readings.countCompletedStoriesForGoal(user.getIdExternal(), ReadingStatusEnum.FINISHED, start, start.plusYears(1));
+        long completed = completions.countStories(user.getIdExternal(), start, start.plusYears(1));
         int target = goal.getTargetStories();
         return new StoryGoalDto(eligible, year, target, completed, Math.max(0, target - completed),
                 Math.round(Math.min(100.0, completed * 100.0 / target) * 10.0) / 10.0);
