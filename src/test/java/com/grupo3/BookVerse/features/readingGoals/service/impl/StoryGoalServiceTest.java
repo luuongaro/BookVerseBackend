@@ -2,6 +2,7 @@ package com.grupo3.BookVerse.features.readingGoals.service.impl;
 import com.grupo3.BookVerse.common.exception.BadRequestException;
 import com.grupo3.BookVerse.features.readingGoals.domain.StoryGoalEntity;
 import com.grupo3.BookVerse.features.readingGoals.repository.StoryGoalRepository;
+import com.grupo3.BookVerse.features.readingGoals.repository.ReadingCompletionRepository;
 import com.grupo3.BookVerse.features.status.domain.ReadingStatusEnum;
 import com.grupo3.BookVerse.features.status.repository.ReadingStatusRepository;
 import com.grupo3.BookVerse.features.users.domain.UserEntity;
@@ -23,6 +24,7 @@ import static org.mockito.Mockito.*;
 class StoryGoalServiceTest {
     @Mock StoryGoalRepository goals;
     @Mock ReadingStatusRepository readings;
+    @Mock ReadingCompletionRepository completions;
     @InjectMocks StoryGoalService service;
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
     UserEntity user() {
@@ -42,7 +44,7 @@ class StoryGoalServiceTest {
         when(readings.countAvailableStoriesForUser(user.getIdExternal())).thenReturn(4L);
         var goal = StoryGoalEntity.builder().user(user).year(2026).targetStories(12).build();
         when(goals.findByUserIdExternalAndYear(user.getIdExternal(), 2026)).thenReturn(Optional.of(goal));
-        when(readings.countCompletedStoriesForGoal(user.getIdExternal(), ReadingStatusEnum.FINISHED,
+        when(completions.countStories(user.getIdExternal(),
                 LocalDateTime.of(2026,1,1,0,0), LocalDateTime.of(2027,1,1,0,0))).thenReturn(4L);
         var result = service.get(2026);
         assertTrue(result.eligible()); assertEquals(4, result.completed()); assertEquals(8, result.remaining()); assertEquals(33.3, result.percentage());

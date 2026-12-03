@@ -1,6 +1,8 @@
 package com.grupo3.BookVerse.features.status.service.impl;
 import com.grupo3.BookVerse.features.groups.groupReadingParticipant.service.GroupReadingParticipantService;
 import com.grupo3.BookVerse.features.readingGoals.service.ReadingActivityService;
+import com.grupo3.BookVerse.features.readingGoals.domain.ReadingCompletionEntity;
+import com.grupo3.BookVerse.features.readingGoals.repository.ReadingCompletionRepository;
 import com.grupo3.BookVerse.features.status.service.ReadingStatusService;
 import com.grupo3.BookVerse.features.stories.domain.StoryAccessType;
 import com.grupo3.BookVerse.features.stories.domain.StoryEntity;
@@ -52,6 +54,7 @@ public class ReadingStatusServiceImpl implements ReadingStatusService {
     private final StoryRepository storyRepository;
     private final ChapterRepository chapterRepository;
     private final ReadingActivityService readingActivityService;
+    private final ReadingCompletionRepository completionRepository;
 
     @Override
     @Transactional
@@ -97,6 +100,10 @@ public class ReadingStatusServiceImpl implements ReadingStatusService {
 
         ReadingStatusEntity saved =
                 readingStatusRepository.save(entity);
+
+        if (saved.getStatus() == ReadingStatusEnum.FINISHED) {
+            recordCompletion(saved);
+        }
 
         if (hasInitialReadingProgress(saved)) {
             readingActivityService.recordActivity(authenticatedUser);
@@ -196,7 +203,8 @@ public class ReadingStatusServiceImpl implements ReadingStatusService {
         validateProgress(requestDto);
         validateProgressConsistency(requestDto);
 
-        ReadingStatusEntity entity = findReadingStatusByIdExternal(idExternal);
+        ReadingStatusEntity entity = readingStatusRepository.findByIdExternalForUpdate(idExternal)
+                .orElseThrow(() -> new ResourceNotFoundException("Reading status not found"));
         UserEntity authenticatedUser = getAuthenticatedUserWithSubscription();
 
         validateCanModifyReadingStatus(entity, authenticatedUser);
@@ -271,6 +279,14 @@ public class ReadingStatusServiceImpl implements ReadingStatusService {
         ReadingStatusEntity saved =
                 readingStatusRepository.save(entity);
 
+        if (saved.getStatus() == ReadingStatusEnum.FINISHED) {
+            if (previousStatus != ReadingStatusEnum.FINISHED || contentChanged) {
+                recordCompletion(saved);
+            } else if (previousFinishedAt != null && !previousFinishedAt.equals(saved.getFinishedAt())) {
+                updateCompletionDate(saved, previousFinishedAt);
+            }
+        }
+
         if (hasReadingProgressIncreased(
                 previousStatus,
                 previousProgressType,
@@ -299,6 +315,19 @@ public class ReadingStatusServiceImpl implements ReadingStatusService {
                 .withdrawForDeletedReadingStatus(entity);
 
         readingStatusRepository.delete(entity);
+    }
+
+    private void recordCompletion(ReadingStatusEntity status) {
+        completionRepository.save(ReadingCompletionEntity.builder().user(status.getUser()).book(status.getBook())
+                .story(status.getStory()).finishedAt(status.getFinishedAt()).build());
+    }
+
+    private void updateCompletionDate(ReadingStatusEntity status, LocalDateTime previousDate) {
+        var userId = status.getUser().getIdExternal();
+        var completion = status.getBook() != null
+                ? completionRepository.findFirstByUserIdExternalAndBookIdExternalAndFinishedAtOrderByIdDesc(userId, status.getBook().getIdExternal(), previousDate)
+                : completionRepository.findFirstByUserIdExternalAndStoryIdExternalAndFinishedAtOrderByIdDesc(userId, status.getStory().getIdExternal(), previousDate);
+        completion.ifPresent(item -> item.setFinishedAt(status.getFinishedAt()));
     }
 
     private void validateContentAssociation(

@@ -10,6 +10,7 @@ import com.grupo3.BookVerse.features.readingGoals.dto.MonthlyReadingRecapDto;
 import com.grupo3.BookVerse.features.readingGoals.dto.ReadingGoalRequestDto;
 import com.grupo3.BookVerse.features.readingGoals.dto.ReadingGoalResponseDto;
 import com.grupo3.BookVerse.features.readingGoals.repository.ReadingGoalRepository;
+import com.grupo3.BookVerse.features.readingGoals.repository.ReadingCompletionRepository;
 import com.grupo3.BookVerse.features.readingGoals.service.ReadingGoalService;
 import com.grupo3.BookVerse.features.status.domain.ReadingStatusEnum;
 import com.grupo3.BookVerse.features.status.repository.ReadingStatusRepository;
@@ -32,7 +33,7 @@ import java.util.stream.Collectors;
 public class ReadingGoalServiceImpl implements ReadingGoalService {
 
     private final ReadingGoalRepository readingGoalRepository;
-    private final ReadingStatusRepository readingStatusRepository;
+    private final ReadingCompletionRepository completionRepository;
 
     @Override
     @Transactional
@@ -90,11 +91,8 @@ public class ReadingGoalServiceImpl implements ReadingGoalService {
                         );
 
         Map<Integer, Long> completedByYear =
-                readingStatusRepository
-                        .countFinishedBooksByUserGroupedByYear(
-                                user.getIdExternal(),
-                                ReadingStatusEnum.FINISHED
-                        )
+                completionRepository
+                        .countBooksGroupedByYear(user.getIdExternal())
                         .stream()
                         .collect(
                                 Collectors.toMap(
@@ -136,10 +134,9 @@ public class ReadingGoalServiceImpl implements ReadingGoalService {
                 startDate.plusMonths(1);
 
         var finishedReadings =
-                readingStatusRepository
-                        .findFinishedBooksByUserAndDateRange(
+                completionRepository
+                        .findBookCompletions(
                                 user.getIdExternal(),
-                                ReadingStatusEnum.FINISHED,
                                 startDate,
                                 endDate,
                                 pageable
@@ -206,10 +203,9 @@ public class ReadingGoalServiceImpl implements ReadingGoalService {
                 startDate.plusYears(1);
 
         long completed =
-                readingStatusRepository
-                        .countFinishedBooksByUserAndDateRange(
+                completionRepository
+                        .countBooks(
                                 goal.getUser().getIdExternal(),
-                                ReadingStatusEnum.FINISHED,
                                 startDate,
                                 endDate
                         );

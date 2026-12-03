@@ -6,7 +6,8 @@ import com.grupo3.BookVerse.features.readingGoals.domain.ReadingGoalEntity;
 import com.grupo3.BookVerse.features.readingGoals.repository.ReadingGoalRepository;
 import com.grupo3.BookVerse.features.status.domain.ReadingStatusEntity;
 import com.grupo3.BookVerse.features.status.domain.ReadingStatusEnum;
-import com.grupo3.BookVerse.features.status.repository.ReadingStatusRepository;
+import com.grupo3.BookVerse.features.readingGoals.repository.ReadingCompletionRepository;
+import com.grupo3.BookVerse.features.readingGoals.domain.ReadingCompletionEntity;
 import com.grupo3.BookVerse.features.users.domain.UserEntity;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,7 @@ class ReadingGoalServiceImplTest {
     private ReadingGoalRepository readingGoalRepository;
 
     @Mock
-    private ReadingStatusRepository readingStatusRepository;
+    private ReadingCompletionRepository completionRepository;
 
     @InjectMocks
     private ReadingGoalServiceImpl readingGoalService;
@@ -52,9 +53,9 @@ class ReadingGoalServiceImplTest {
         ReadingGoalEntity goal = ReadingGoalEntity.builder().user(user).year(2026).targetBooks(20).build();
         when(readingGoalRepository.findByUserIdExternalAndYear(userId, 2026)).thenReturn(java.util.Optional.of(goal));
         when(readingGoalRepository.findByUserIdExternalOrderByYearDesc(userId)).thenReturn(List.of(goal));
-        when(readingStatusRepository.countFinishedBooksByUserAndDateRange(userId, ReadingStatusEnum.FINISHED,
+        when(completionRepository.countBooks(userId,
                 LocalDateTime.of(2026, 1, 1, 0, 0), LocalDateTime.of(2027, 1, 1, 0, 0))).thenReturn(2L);
-        when(readingStatusRepository.countFinishedBooksByUserGroupedByYear(userId, ReadingStatusEnum.FINISHED))
+        when(completionRepository.countBooksGroupedByYear(userId))
                 .thenReturn(java.util.Collections.singletonList(new Object[]{2026, 2L}));
         var detail = readingGoalService.getGoalByYear(2026);
         var list = readingGoalService.getMyGoals().getFirst();
@@ -71,7 +72,7 @@ class ReadingGoalServiceImplTest {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null));
         ReadingGoalEntity goal = ReadingGoalEntity.builder().user(user).year(2026).targetBooks(2).build();
         when(readingGoalRepository.findByUserIdExternalAndYear(userId, 2026)).thenReturn(java.util.Optional.of(goal));
-        when(readingStatusRepository.countFinishedBooksByUserAndDateRange(userId, ReadingStatusEnum.FINISHED,
+        when(completionRepository.countBooks(userId,
                 LocalDateTime.of(2026, 1, 1, 0, 0), LocalDateTime.of(2027, 1, 1, 0, 0))).thenReturn(3L);
         var result = readingGoalService.getGoalByYear(2026);
         assertEquals(3, result.completedBooks());
@@ -111,20 +112,18 @@ class ReadingGoalServiceImplTest {
                         30
                 );
 
-        ReadingStatusEntity readingStatus =
-                ReadingStatusEntity.builder()
+        ReadingCompletionEntity readingStatus =
+                ReadingCompletionEntity.builder()
                         .book(book)
-                        .status(ReadingStatusEnum.FINISHED)
                         .finishedAt(finishedAt)
                         .build();
 
         PageRequest pageable = PageRequest.of(0, 12);
 
         when(
-                readingStatusRepository
-                        .findFinishedBooksByUserAndDateRange(
+                completionRepository
+                        .findBookCompletions(
                                 userId,
-                                ReadingStatusEnum.FINISHED,
                                 LocalDateTime.of(
                                         2026,
                                         12,
@@ -207,10 +206,9 @@ class ReadingGoalServiceImplTest {
                 resultBook.finishedAt()
         );
 
-        verify(readingStatusRepository)
-                .findFinishedBooksByUserAndDateRange(
+        verify(completionRepository)
+                .findBookCompletions(
                         userId,
-                        ReadingStatusEnum.FINISHED,
                         LocalDateTime.of(
                                 2026,
                                 12,
@@ -253,6 +251,6 @@ class ReadingGoalServiceImplTest {
                 )
         );
 
-        verifyNoInteractions(readingStatusRepository);
+        verifyNoInteractions(completionRepository);
     }
 }

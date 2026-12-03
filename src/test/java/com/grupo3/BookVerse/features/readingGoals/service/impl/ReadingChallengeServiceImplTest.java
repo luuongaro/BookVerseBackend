@@ -4,7 +4,8 @@ import com.grupo3.BookVerse.features.books.domain.BookEntity;
 import com.grupo3.BookVerse.features.readingGoals.domain.ReadingChallengeEntity;
 import com.grupo3.BookVerse.features.readingGoals.domain.ReadingChallengeType;
 import com.grupo3.BookVerse.features.readingGoals.repository.ReadingChallengeRepository;
-import com.grupo3.BookVerse.features.status.domain.ReadingStatusEntity;
+import com.grupo3.BookVerse.features.readingGoals.domain.ReadingCompletionEntity;
+import com.grupo3.BookVerse.features.readingGoals.repository.ReadingCompletionRepository;
 import com.grupo3.BookVerse.features.status.domain.ReadingStatusEnum;
 import com.grupo3.BookVerse.features.status.repository.ReadingStatusRepository;
 import com.grupo3.BookVerse.features.users.domain.UserEntity;
@@ -27,6 +28,7 @@ import static org.mockito.Mockito.*;
 class ReadingChallengeServiceImplTest {
     @Mock ReadingChallengeRepository challenges;
     @Mock ReadingStatusRepository readings;
+    @Mock ReadingCompletionRepository completions;
     @InjectMocks ReadingChallengeServiceImpl service;
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
 
@@ -87,13 +89,13 @@ class ReadingChallengeServiceImplTest {
         var start = LocalDate.of(2026, 1, 1); var end = LocalDate.of(2026, 12, 31);
         var challenge = ReadingChallengeEntity.builder().idExternal(UUID.randomUUID()).user(user).title("Fantasy")
                 .challengeType(ReadingChallengeType.BOOK_CATEGORY).theme("fantasy").target(2).startDate(start).endDate(end).build();
-        var reading = ReadingStatusEntity.builder().book(BookEntity.builder().categories("Fiction / Fantasy").build())
+        var reading = ReadingCompletionEntity.builder().book(BookEntity.builder().categories("Fiction / Fantasy").build())
                 .finishedAt(start.plusDays(3).atStartOfDay()).build();
-        var other = ReadingStatusEntity.builder().book(BookEntity.builder().categories("Romance").build())
+        var other = ReadingCompletionEntity.builder().book(BookEntity.builder().categories("Romance").build())
                 .finishedAt(start.plusDays(3).atStartOfDay()).build();
         when(challenges.findByUserIdExternalOrderByStartDateDesc(user.getIdExternal())).thenReturn(List.of(challenge));
         when(challenges.findByIdExternalAndUserIdExternal(challenge.getIdExternal(), user.getIdExternal())).thenReturn(Optional.of(challenge));
-        when(readings.findFinishedReadingsByUserAndDateRange(user.getIdExternal(), ReadingStatusEnum.FINISHED,
+        when(completions.findVisibleCompletions(user.getIdExternal(),
                 start.atStartOfDay(), end.plusDays(1).atStartOfDay())).thenReturn(List.of(reading, other));
         var list = service.getMyChallenges().getFirst();
         var detail = service.getChallenge(challenge.getIdExternal());
@@ -108,13 +110,13 @@ class ReadingChallengeServiceImplTest {
         var start = LocalDate.of(2026, 1, 1); var end = LocalDate.of(2026, 12, 31);
         var challenge = ReadingChallengeEntity.builder().idExternal(UUID.randomUUID()).user(user).title("Fantasy")
                 .challengeType(ReadingChallengeType.BOOK_CATEGORY).theme("Fantasía").target(2).startDate(start).endDate(end).build();
-        var reading = ReadingStatusEntity.builder().book(BookEntity.builder().categories("Fiction / Fantasy").build())
+        var reading = ReadingCompletionEntity.builder().book(BookEntity.builder().categories("Fiction / Fantasy").build())
                 .finishedAt(start.plusDays(3).atStartOfDay()).build();
-        var other = ReadingStatusEntity.builder().book(BookEntity.builder().categories("Romance").build())
+        var other = ReadingCompletionEntity.builder().book(BookEntity.builder().categories("Romance").build())
                 .finishedAt(start.plusDays(3).atStartOfDay()).build();
         when(challenges.findByUserIdExternalOrderByStartDateDesc(user.getIdExternal())).thenReturn(List.of(challenge));
         when(challenges.findByIdExternalAndUserIdExternal(challenge.getIdExternal(), user.getIdExternal())).thenReturn(Optional.of(challenge));
-        when(readings.findFinishedReadingsByUserAndDateRange(user.getIdExternal(), ReadingStatusEnum.FINISHED,
+        when(completions.findVisibleCompletions(user.getIdExternal(),
                 start.atStartOfDay(), end.plusDays(1).atStartOfDay())).thenReturn(List.of(reading, other));
         var list = service.getMyChallenges().getFirst();
         var detail = service.getChallenge(challenge.getIdExternal());

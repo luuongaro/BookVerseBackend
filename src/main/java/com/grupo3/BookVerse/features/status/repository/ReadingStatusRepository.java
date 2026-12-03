@@ -36,6 +36,10 @@ public interface ReadingStatusRepository extends JpaRepository<ReadingStatusEnti
 
     Optional<ReadingStatusEntity> findByIdExternal(UUID idExternal);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM ReadingStatusEntity r WHERE r.idExternal = :idExternal")
+    Optional<ReadingStatusEntity> findByIdExternalForUpdate(@Param("idExternal") UUID idExternal);
+
     List<ReadingStatusEntity> findByUserIdExternal(UUID userId);
 
     @Query("SELECT COUNT(r) FROM ReadingStatusEntity r JOIN r.story s WHERE r.user.idExternal = :userId AND s.deleted = false AND s.hidden = false AND s.moderationRemoved = false")
